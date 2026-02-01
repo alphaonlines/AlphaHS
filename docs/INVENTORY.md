@@ -159,7 +159,6 @@ LISTEN 0      0              [::1]:5432             *:*
 34M	/home/alphahs/local/bin
 3.4G	/home/alphahs/local/lib
 3.4G	/home/alphahs/local
-12K	/home/alphahs/.cloudflared
 4.0K	/home/alphahs/Public
 24K	/home/alphahs/.ssh
 12K	/home/alphahs/wolf-ssh/keys

@@ -1,0 +1,62 @@
+scope: alpha-pos
+namespace: /patroni/
+name: pg1
+
+restapi:
+  listen: 0.0.0.0:8008
+  connect_address: 192.168.4.129:8008
+
+etcd:
+  hosts: etcd1:2379,etcd2:2379,etcd3:2379
+
+bootstrap:
+  dcs:
+    ttl: 30
+    loop_wait: 10
+    retry_timeout: 10
+    maximum_lag_on_failover: 1048576
+    postgresql:
+      use_pg_rewind: true
+      use_slots: true
+      parameters:
+        wal_level: replica
+        hot_standby: 'on'
+        wal_keep_size: 256MB
+        max_wal_senders: 10
+        max_replication_slots: 10
+  initdb:
+    - encoding: UTF8
+    - data-checksums
+  users:
+    salesapp:
+      password: dev_password_change_me
+      options:
+        - createrole
+        - createdb
+
+postgresql:
+  listen: 0.0.0.0:5432
+  connect_address: 192.168.4.129:5432
+  data_dir: /var/lib/postgresql/data
+  bin_dir: /usr/lib/postgresql/16/bin
+  authentication:
+    superuser:
+      username: postgres
+      password: postgres_password_change_me
+    replication:
+      username: replicator
+      password: repl_password_change_me
+  parameters:
+    shared_buffers: 256MB
+    max_connections: 200
+  pg_hba:
+    - host all all 127.0.0.1/32 md5
+    - host all all ::1/128 md5
+    - host replication replicator 127.0.0.1/32 md5
+    - host replication replicator ::1/128 md5
+    - host replication replicator 192.168.4.0/22 md5
+    - host replication replicator 10.0.0.0/8 md5
+    - host replication replicator 172.16.0.0/12 md5
+    - host all all 192.168.4.0/22 md5
+    - host all all 10.0.0.0/8 md5
+    - host all all 172.16.0.0/12 md5

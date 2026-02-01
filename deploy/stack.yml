@@ -1,0 +1,159 @@
+version: '3.8'
+
+networks:
+  alpha-net:
+    driver: overlay
+
+services:
+  wolf-api:
+    image: alphahs/wolf-api:local
+    environment:
+      - PORT=5056
+      - CF_API_TOKEN=rWFukd5sUcnhUJZ-Keot1mmespTA9npSXYcxEhlv
+      - CF_ZONE_ID=f6397d2dce02cd08268b6b62b40f0f1d
+    ports:
+      - '5056:5056'
+    networks:
+      - alpha-net
+    deploy:
+      replicas: 2
+      restart_policy:
+        condition: on-failure
+
+  fd-pos-api:
+    image: alphahs/fd-pos-api:local
+    environment:
+      - PORT=5057
+      - PGHOST=192.168.4.128
+      - PGPORT=5432
+      - PGDATABASE=salesdb
+      - PGUSER=salesapp
+      - PGPASSWORD=dev_password_change_me
+      - POS_IMPORT_PYTHON=/opt/venv/bin/python
+    ports:
+      - '5057:5057'
+    networks:
+      - alpha-net
+    deploy:
+      replicas: 2
+      restart_policy:
+        condition: on-failure
+
+  etcd1:
+    image: quay.io/coreos/etcd:v3.5.12
+    environment:
+      - ETCD_NAME=etcd1
+      - ETCD_ENABLE_V2=true
+      - ETCD_INITIAL_CLUSTER=etcd1=http://etcd1:2380,etcd2=http://etcd2:2380,etcd3=http://etcd3:2380
+      - ETCD_INITIAL_CLUSTER_STATE=new
+      - ETCD_INITIAL_CLUSTER_TOKEN=alpha-etcd
+      - ETCD_ADVERTISE_CLIENT_URLS=http://etcd1:2379
+      - ETCD_LISTEN_CLIENT_URLS=http://0.0.0.0:2379
+      - ETCD_INITIAL_ADVERTISE_PEER_URLS=http://etcd1:2380
+      - ETCD_LISTEN_PEER_URLS=http://0.0.0.0:2380
+    volumes:
+      - /srv/pos/etcd1:/etcd-data
+    networks:
+      - alpha-net
+    command: [/usr/local/bin/etcd, --data-dir=/etcd-data]
+    deploy:
+      placement:
+        constraints:
+          - node.hostname == alphahs
+      restart_policy:
+        condition: on-failure
+
+  etcd2:
+    image: quay.io/coreos/etcd:v3.5.12
+    environment:
+      - ETCD_NAME=etcd2
+      - ETCD_ENABLE_V2=true
+      - ETCD_INITIAL_CLUSTER=etcd1=http://etcd1:2380,etcd2=http://etcd2:2380,etcd3=http://etcd3:2380
+      - ETCD_INITIAL_CLUSTER_STATE=new
+      - ETCD_INITIAL_CLUSTER_TOKEN=alpha-etcd
+      - ETCD_ADVERTISE_CLIENT_URLS=http://etcd2:2379
+      - ETCD_LISTEN_CLIENT_URLS=http://0.0.0.0:2379
+      - ETCD_INITIAL_ADVERTISE_PEER_URLS=http://etcd2:2380
+      - ETCD_LISTEN_PEER_URLS=http://0.0.0.0:2380
+    volumes:
+      - /srv/pos/etcd2:/etcd-data
+    networks:
+      - alpha-net
+    command: [/usr/local/bin/etcd, --data-dir=/etcd-data]
+    deploy:
+      placement:
+        constraints:
+          - node.hostname == alphahs2
+      restart_policy:
+        condition: on-failure
+
+  etcd3:
+    image: quay.io/coreos/etcd:v3.5.12
+    environment:
+      - ETCD_NAME=etcd3
+      - ETCD_ENABLE_V2=true
+      - ETCD_INITIAL_CLUSTER=etcd1=http://etcd1:2380,etcd2=http://etcd2:2380,etcd3=http://etcd3:2380
+      - ETCD_INITIAL_CLUSTER_STATE=new
+      - ETCD_INITIAL_CLUSTER_TOKEN=alpha-etcd
+      - ETCD_ADVERTISE_CLIENT_URLS=http://etcd3:2379
+      - ETCD_LISTEN_CLIENT_URLS=http://0.0.0.0:2379
+      - ETCD_INITIAL_ADVERTISE_PEER_URLS=http://etcd3:2380
+      - ETCD_LISTEN_PEER_URLS=http://0.0.0.0:2380
+    volumes:
+      - /srv/pos/etcd3:/etcd-data
+    networks:
+      - alpha-net
+    command: [/usr/local/bin/etcd, --data-dir=/etcd-data]
+    deploy:
+      placement:
+        constraints:
+          - node.hostname == alphahs2
+      restart_policy:
+        condition: on-failure
+
+  pg1:
+    image: alphahs/patroni:16
+    volumes:
+      - /srv/pos/patroni-primary:/var/lib/postgresql/data
+      - /home/alphahs/AlphaHS/deploy/patroni/pg1.yml:/config/patroni.yml:ro
+    ports:
+      - target: 5432
+        published: 5434
+        protocol: tcp
+        mode: host
+      - target: 8008
+        published: 8008
+        protocol: tcp
+        mode: host
+    networks:
+      - alpha-net
+    deploy:
+      placement:
+        constraints:
+          - node.hostname == alphahs
+      restart_policy:
+        condition: on-failure
+
+  pg2:
+    image: alphahs/patroni:16
+    volumes:
+      - /srv/pos/patroni-standby:/var/lib/postgresql/data
+      - /home/alphahs/AlphaHS/deploy/patroni/pg2.yml:/config/patroni.yml:ro
+    ports:
+      - target: 5432
+        published: 5434
+        protocol: tcp
+        mode: host
+      - target: 8008
+        published: 8008
+        protocol: tcp
+        mode: host
+    networks:
+      - alpha-net
+    deploy:
+      placement:
+        constraints:
+          - node.hostname == alphahs2
+      restart_policy:
+        condition: on-failure
+      replicas: 0
