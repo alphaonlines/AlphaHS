@@ -971,6 +971,8 @@ Older Running Log entries through 2026-03-05 03:19 EST were moved to `/home/alph
 
 - 2026-05-01 19:01 EDT — Reworked `wolf.discount/admin/` into a clearer operations dashboard. Files: `/home/alphahs/web/server.js`, `/home/alphahs/web/index.html`, `/home/alphahs/web/package.json`, `/home/alphahs/web/package-lock.json`, `/home/alphahs/AGENTS.md`; checkpoint commit: `ac7e3e1`; admin version: `0.5.1.1901`. Changes: added `/api/admin/users/activity` for active sessions and recent login history, added Logged-in Users and Recent Logins cards, replaced alert-based PM2 logs with an in-page Server Logs console, kept service/restart/deploy usage panels visible, and restarted `wolf-admin`. Commands: `git checkpoint commit`, `node --check /home/alphahs/web/server.js`, `pm2 restart wolf-admin`, `curl -sS http://127.0.0.1:9999/health`. Tests: server syntax PASS; PM2 restart PASS; admin health PASS.
 
+- 2026-05-01 19:39 EDT — Reworked `wolf.discount/admin/` from a card stack into a darker WOLF Admin operations cockpit. Files: `/home/alphahs/web/index.html`, `/home/alphahs/web/package.json`, `/home/alphahs/web/package-lock.json`, `/home/alphahs/AGENTS.md`; admin version: `0.5.1.1939`. Changes: added a left-side admin rail, stronger live-ops hero, clearer KPI band, focused logged-in user/recent login area, first-class server log console, service/deploy workspace, and lower-noise usage/bottleneck section. Commands: `apply_patch`, `node --check /home/alphahs/web/server.js`, `pm2 restart wolf-admin`, `curl -sS http://127.0.0.1:9999/health`. Tests: server syntax PASS; PM2 restart PASS; admin health PASS.
+
 ## End Guardrail
 
 Read the beginning of this file first before making changes.

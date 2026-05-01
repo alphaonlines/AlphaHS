@@ -418,6 +418,362 @@
       margin-top: 28px;
       display: grid;
       gap: 24px;
+      --card-bg: rgba(8, 18, 31, 0.92);
+      --text-color: #edf7ff;
+      --secondary-text-color: #91a7bd;
+      --border-color: rgba(130, 177, 214, 0.22);
+      --primary-color: #65c7ff;
+      --shadow-color: rgba(2, 8, 23, 0.38);
+      background:
+        radial-gradient(circle at top left, rgba(53, 179, 255, 0.24), transparent 32rem),
+        radial-gradient(circle at 82% 6%, rgba(34, 197, 94, 0.12), transparent 24rem),
+        linear-gradient(135deg, #07111f 0%, #0b1a2b 48%, #0d2434 100%);
+      border: 1px solid rgba(130, 177, 214, 0.2);
+      border-radius: 30px;
+      padding: 18px;
+      box-shadow: 0 30px 90px rgba(2, 8, 23, 0.28);
+    }
+
+    .ops-layout {
+      display: grid;
+      grid-template-columns: 230px minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .ops-rail {
+      position: sticky;
+      top: 16px;
+      min-height: calc(100vh - 64px);
+      border: 1px solid rgba(148, 190, 225, 0.2);
+      border-radius: 24px;
+      padding: 16px;
+      background: linear-gradient(180deg, rgba(4, 13, 25, 0.96), rgba(9, 31, 50, 0.94));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .ops-rail-brand {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      padding-bottom: 14px;
+      border-bottom: 1px solid rgba(148, 190, 225, 0.16);
+    }
+
+    .ops-mark {
+      width: 42px;
+      height: 42px;
+      border-radius: 16px;
+      display: inline-grid;
+      place-items: center;
+      color: #03111d;
+      font-weight: 900;
+      background: linear-gradient(135deg, #72d7ff, #9cffc7);
+      box-shadow: 0 14px 34px rgba(80, 209, 255, 0.3);
+    }
+
+    .ops-rail-brand strong,
+    .ops-rail-brand span {
+      display: block;
+    }
+
+    .ops-rail-brand strong {
+      font-size: 1.02rem;
+      letter-spacing: 0.03em;
+    }
+
+    .ops-rail-brand span {
+      color: #9eb3c7;
+      font-size: 0.82rem;
+    }
+
+    .ops-nav {
+      display: grid;
+      gap: 8px;
+    }
+
+    .ops-nav a {
+      color: #d8ecff;
+      text-decoration: none;
+      border: 1px solid transparent;
+      border-radius: 14px;
+      padding: 10px 12px;
+      background: rgba(255, 255, 255, 0.035);
+      transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+    }
+
+    .ops-nav a:hover {
+      transform: translateX(3px);
+      border-color: rgba(101, 199, 255, 0.4);
+      background: rgba(101, 199, 255, 0.1);
+    }
+
+    .ops-rail-footer {
+      margin-top: auto;
+      display: grid;
+      gap: 8px;
+      color: #9eb3c7;
+      font-size: 0.82rem;
+    }
+
+    .ops-rail-pill {
+      width: 100%;
+      text-align: center;
+      background: rgba(101, 199, 255, 0.12);
+      border-color: rgba(101, 199, 255, 0.28);
+      color: #edf7ff;
+      box-shadow: none;
+    }
+
+    .ops-main {
+      min-width: 0;
+      display: grid;
+      gap: 18px;
+    }
+
+    .ops-hero,
+    .ops-card,
+    .ops-kpi {
+      border: 1px solid rgba(148, 190, 225, 0.18);
+      border-radius: 22px;
+      background: linear-gradient(180deg, rgba(13, 32, 52, 0.9), rgba(8, 20, 34, 0.92));
+      box-shadow: 0 18px 52px rgba(2, 8, 23, 0.22);
+    }
+
+    .ops-hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1.6fr) minmax(280px, 0.8fr);
+      gap: 18px;
+      padding: 22px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .ops-hero::after {
+      content: "";
+      position: absolute;
+      inset: auto -120px -150px auto;
+      width: 360px;
+      height: 360px;
+      border-radius: 999px;
+      background: rgba(101, 199, 255, 0.08);
+      filter: blur(4px);
+      pointer-events: none;
+    }
+
+    .ops-eyebrow {
+      margin: 0 0 8px;
+      color: #9cffc7;
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    .ops-hero h2 {
+      margin: 0;
+      font-size: clamp(2rem, 4vw, 3.8rem);
+      line-height: 0.95;
+      letter-spacing: -0.05em;
+      color: #f6fbff;
+    }
+
+    .ops-hero p {
+      max-width: 720px;
+      color: #acc0d3;
+      margin: 16px 0 0;
+      font-size: 1.02rem;
+    }
+
+    .ops-hero-panel {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      gap: 12px;
+      align-content: start;
+      border: 1px solid rgba(156, 255, 199, 0.22);
+      border-radius: 20px;
+      padding: 16px;
+      background: rgba(4, 12, 23, 0.54);
+    }
+
+    .ops-signal {
+      display: flex;
+      justify-content: space-between;
+      gap: 14px;
+      align-items: center;
+      border-bottom: 1px solid rgba(148, 190, 225, 0.16);
+      padding-bottom: 10px;
+    }
+
+    .ops-signal:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .ops-signal strong {
+      color: #f6fbff;
+    }
+
+    .ops-signal span {
+      color: #9eb3c7;
+      font-size: 0.85rem;
+    }
+
+    .ops-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 999px;
+      background: #9cffc7;
+      box-shadow: 0 0 0 7px rgba(156, 255, 199, 0.12);
+    }
+
+    .ops-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(140px, 1fr));
+      gap: 12px;
+    }
+
+    .ops-kpi {
+      padding: 14px;
+      min-height: 116px;
+      display: grid;
+      align-content: space-between;
+      background:
+        linear-gradient(160deg, rgba(101, 199, 255, 0.14), transparent 52%),
+        rgba(9, 24, 40, 0.9);
+    }
+
+    .ops-kpi span {
+      color: #9eb3c7;
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .ops-kpi strong {
+      color: #f6fbff;
+      font-size: 1.7rem;
+      line-height: 1;
+      margin-top: 18px;
+    }
+
+    .ops-two-col {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    .ops-card {
+      padding: 20px;
+      min-width: 0;
+    }
+
+    .ops-card.is-primary {
+      border-color: rgba(101, 199, 255, 0.34);
+    }
+
+    .ops-card h3,
+    .ops-card h4 {
+      margin-top: 0;
+      color: #f6fbff;
+    }
+
+    .ops-card .section-header {
+      margin-bottom: 16px;
+    }
+
+    .ops-card .subtle {
+      color: #9eb3c7;
+    }
+
+    .ops-card .table-wrap {
+      background: rgba(3, 10, 19, 0.34);
+    }
+
+    .ops-card th {
+      background: rgba(101, 199, 255, 0.08);
+      color: #9eb3c7;
+    }
+
+    .ops-card td {
+      color: #edf7ff;
+    }
+
+    .ops-log-card {
+      background:
+        linear-gradient(135deg, rgba(101, 199, 255, 0.16), transparent 44%),
+        linear-gradient(180deg, rgba(9, 24, 40, 0.96), rgba(4, 12, 23, 0.96));
+    }
+
+    .ops-log-card .log-console {
+      min-height: 340px;
+      border-color: rgba(101, 199, 255, 0.24);
+      background: #020814;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    }
+
+    .ops-deploy-grid {
+      display: grid;
+      gap: 12px;
+    }
+
+    .ops-action-card {
+      border: 1px solid rgba(148, 190, 225, 0.16);
+      border-radius: 16px;
+      padding: 14px;
+      background: rgba(255, 255, 255, 0.035);
+    }
+
+    .ops-action-card strong {
+      display: block;
+      color: #f6fbff;
+      margin-bottom: 4px;
+    }
+
+    .ops-section {
+      display: grid;
+      gap: 18px;
+    }
+
+    .ops-section-title {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: flex-end;
+      padding: 4px 2px 0;
+    }
+
+    .ops-section-title h3 {
+      margin: 0;
+      color: #f6fbff;
+      font-size: 1.45rem;
+    }
+
+    .ops-section-title p {
+      margin: 4px 0 0;
+      color: #9eb3c7;
+    }
+
+    .ops-card .chart-container {
+      background: rgba(3, 10, 19, 0.36);
+      border: 1px solid rgba(148, 190, 225, 0.12);
+    }
+
+    .admin-shell .button-secondary {
+      color: #edf7ff;
+      border-color: rgba(148, 190, 225, 0.28);
+    }
+
+    .admin-shell select {
+      background: rgba(4, 12, 23, 0.82);
+      color: #edf7ff;
+      border-color: rgba(148, 190, 225, 0.28);
     }
 
     .section-header {
@@ -606,6 +962,22 @@
       .hero {
         grid-template-columns: 1fr;
       }
+
+      .ops-layout,
+      .ops-hero,
+      .ops-two-col {
+        grid-template-columns: 1fr;
+      }
+
+      .ops-rail {
+        position: relative;
+        top: auto;
+        min-height: auto;
+      }
+
+      .ops-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
     }
 
     @media (max-width: 768px) {
@@ -634,6 +1006,19 @@
 
       body.auth-view {
         padding: 12px;
+      }
+
+      .admin-shell {
+        padding: 12px;
+        border-radius: 22px;
+      }
+
+      .ops-kpi-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .ops-hero {
+        padding: 18px;
       }
     }
   </style>
@@ -726,280 +1111,340 @@
     </section>
 
     <section id="admin-shell" class="admin-shell" hidden>
-      <div class="card">
-        <div class="section-header">
-          <div>
-            <h3>Super User Command Center</h3>
-            <p class="subtle">Private super-user view for server health, project status, request analytics, and bottleneck tracking.</p>
-          </div>
-          <div id="admin-last-refresh" class="pill">Waiting for data</div>
-        </div>
-
-        <div class="mini-grid">
-          <div class="stat-tile">
-            <span class="subtle">Requests / hour</span>
-            <strong id="requests-hour">--</strong>
-          </div>
-          <div class="stat-tile">
-            <span class="subtle">Avg response</span>
-            <strong id="avg-response">-- ms</strong>
-          </div>
-          <div class="stat-tile">
-            <span class="subtle">Slow requests</span>
-            <strong id="slow-requests">--</strong>
-          </div>
-          <div class="stat-tile">
-            <span class="subtle">Active sessions</span>
-            <strong id="active-sessions">--</strong>
-          </div>
-          <div class="stat-tile">
-            <span class="subtle">Socket clients</span>
-            <strong id="socket-clients">--</strong>
-          </div>
-          <div class="stat-tile">
-            <span class="subtle">Event-loop lag</span>
-            <strong id="event-loop-lag">-- ms</strong>
-          </div>
-          <div class="stat-tile">
-            <span class="subtle">Avg page load</span>
-            <strong id="avg-page-load">-- ms</strong>
-          </div>
-          <div class="stat-tile">
-            <span class="subtle">Avg LCP</span>
-            <strong id="avg-lcp">-- ms</strong>
-          </div>
-          <div class="stat-tile">
-            <span class="subtle">Avg INP</span>
-            <strong id="avg-inp">-- ms</strong>
-          </div>
-          <div class="stat-tile">
-            <span class="subtle">Containers tracked</span>
-            <strong id="tracked-containers">--</strong>
-          </div>
-        </div>
-      </div>
-
-      <div class="grid">
-        <div class="card">
-          <div class="section-header">
+      <div class="ops-layout">
+        <aside class="ops-rail" aria-label="Admin navigation">
+          <div class="ops-rail-brand">
+            <span class="ops-mark">W</span>
             <div>
-              <h3>Logged-in Users</h3>
-              <p class="subtle">Who has an active admin session right now, plus when their session expires.</p>
+              <strong>WOLF Admin</strong>
+              <span>Operations cockpit</span>
             </div>
-            <div id="user-activity-refresh" class="pill">Waiting for users</div>
           </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>User</th>
-                  <th>Role</th>
-                  <th>Last login</th>
-                  <th>Session expires</th>
-                </tr>
-              </thead>
-              <tbody id="active-user-body"></tbody>
-            </table>
-          </div>
-        </div>
 
-        <div class="card">
-          <div class="section-header">
+          <nav class="ops-nav">
+            <a href="#ops-overview">Overview</a>
+            <a href="#ops-users">Users</a>
+            <a href="#ops-logs">Logs</a>
+            <a href="#ops-services">Services</a>
+            <a href="#ops-usage">Usage</a>
+          </nav>
+
+          <div class="ops-rail-footer">
+            <span>Last refresh</span>
+            <div id="admin-last-refresh" class="pill ops-rail-pill">Waiting for data</div>
+          </div>
+        </aside>
+
+        <div class="ops-main">
+          <section id="ops-overview" class="ops-hero">
             <div>
-              <h3>Recent Logins</h3>
-              <p class="subtle">Recent approved users and the last time they signed into the admin dashboard.</p>
+              <p class="ops-eyebrow">Super user command center</p>
+              <h2>Live server operations without the clutter.</h2>
+              <p>
+                See who is logged in, what services are running, and where usage is building before it turns into a fire drill.
+              </p>
             </div>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>User</th>
-                  <th>Status</th>
-                  <th>Role</th>
-                  <th>Last login</th>
-                </tr>
-              </thead>
-              <tbody id="recent-login-body"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
 
-      <div class="grid">
-        <div class="card">
-          <div class="section-header">
-            <div>
-              <h3>System Services</h3>
-              <p class="subtle">Active PM2 processes and service control.</p>
+            <div class="ops-hero-panel" aria-label="Operations status summary">
+              <div class="ops-signal">
+                <div>
+                  <strong>Admin sessions</strong>
+                  <span>Live user presence and login history</span>
+                </div>
+                <i class="ops-dot" aria-hidden="true"></i>
+              </div>
+              <div class="ops-signal">
+                <div>
+                  <strong>Service control</strong>
+                  <span>PM2 health, restarts, and deploy shortcuts</span>
+                </div>
+                <i class="ops-dot" aria-hidden="true"></i>
+              </div>
+              <div class="ops-signal">
+                <div>
+                  <strong>Log console</strong>
+                  <span>Main process logs in one clean workspace</span>
+                </div>
+                <i class="ops-dot" aria-hidden="true"></i>
+              </div>
             </div>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Service</th>
-                  <th>Status</th>
-                  <th>CPU</th>
-                  <th>Memory</th>
-                  <th>Uptime</th>
-                  <th>Restarts</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody id="service-metrics-body"></tbody>
-            </table>
-          </div>
-        </div>
+          </section>
 
-        <div class="card">
-          <div class="section-header">
-            <div>
-              <h3>Server Logs</h3>
-              <p class="subtle">Pick a main PM2 process and inspect recent logs without leaving the admin page.</p>
+          <section class="ops-kpi-grid" aria-label="Admin performance summary">
+            <div class="ops-kpi">
+              <span>Requests / hour</span>
+              <strong id="requests-hour">--</strong>
             </div>
-          </div>
-          <div class="toolbar">
-            <select id="service-log-select" aria-label="Select service logs"></select>
-            <button class="button-primary" onclick="refreshSelectedLogs()">Refresh logs</button>
-          </div>
-          <pre id="service-log-output" class="log-console">Choose a service to load logs.</pre>
-        </div>
-      </div>
+            <div class="ops-kpi">
+              <span>Avg response</span>
+              <strong id="avg-response">-- ms</strong>
+            </div>
+            <div class="ops-kpi">
+              <span>Slow requests</span>
+              <strong id="slow-requests">--</strong>
+            </div>
+            <div class="ops-kpi">
+              <span>Active sessions</span>
+              <strong id="active-sessions">--</strong>
+            </div>
+            <div class="ops-kpi">
+              <span>Socket clients</span>
+              <strong id="socket-clients">--</strong>
+            </div>
+            <div class="ops-kpi">
+              <span>Event-loop lag</span>
+              <strong id="event-loop-lag">-- ms</strong>
+            </div>
+            <div class="ops-kpi">
+              <span>Avg page load</span>
+              <strong id="avg-page-load">-- ms</strong>
+            </div>
+            <div class="ops-kpi">
+              <span>Avg LCP</span>
+              <strong id="avg-lcp">-- ms</strong>
+            </div>
+            <div class="ops-kpi">
+              <span>Avg INP</span>
+              <strong id="avg-inp">-- ms</strong>
+            </div>
+            <div class="ops-kpi">
+              <span>Containers tracked</span>
+              <strong id="tracked-containers">--</strong>
+            </div>
+          </section>
 
-      <div class="card">
-        <div class="section-header">
-          <div>
-            <h3>Deployment Control</h3>
-            <p class="subtle">Quick actions for server and application updates.</p>
-          </div>
-        </div>
-        <div class="mini-grid">
-          <div class="stat-tile">
-            <strong>Full WOLF Stack</strong>
-            <p class="subtle">Redeploys all services including building frontend and backend.</p>
-            <div class="project-actions">
-              <button class="button-primary" onclick="triggerDeploy('')">Deploy All</button>
+          <section id="ops-users" class="ops-two-col">
+            <div class="ops-card is-primary">
+              <div class="section-header">
+                <div>
+                  <h3>Logged-in Users</h3>
+                  <p class="subtle">Active admin sessions right now, including when each session expires.</p>
+                </div>
+                <div id="user-activity-refresh" class="pill">Waiting for users</div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>User</th>
+                      <th>Role</th>
+                      <th>Last login</th>
+                      <th>Session expires</th>
+                    </tr>
+                  </thead>
+                  <tbody id="active-user-body"></tbody>
+                </table>
+              </div>
             </div>
-          </div>
-          <div class="stat-tile">
-            <strong>FD Dashboard</strong>
-            <p class="subtle">Rebuilds and deploys the Furniture Distributors dashboard.</p>
-            <div class="project-actions">
-              <button class="button-secondary" onclick="triggerDeploy('--fd-only')">Deploy FD</button>
-            </div>
-          </div>
-          <div class="stat-tile">
-            <strong>Admin Portal</strong>
-            <p class="subtle">Refreshes this admin portal and its static assets.</p>
-            <div class="project-actions">
-              <button class="button-secondary" onclick="triggerDeploy('--admin-only')">Deploy Admin</button>
-            </div>
-          </div>
-        </div>
-      </div>
 
-      <div class="grid">
-        <div class="card">
-          <div class="section-header">
-            <div>
-              <h3>Slowest Routes</h3>
-              <p class="subtle">Routes with the highest average response times in the current window.</p>
+            <div class="ops-card">
+              <div class="section-header">
+                <div>
+                  <h3>Recent Logins</h3>
+                  <p class="subtle">Approved users and their most recent admin access time.</p>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>User</th>
+                      <th>Status</th>
+                      <th>Role</th>
+                      <th>Last login</th>
+                    </tr>
+                  </thead>
+                  <tbody id="recent-login-body"></tbody>
+                </table>
+              </div>
             </div>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Route</th>
-                  <th>Hits</th>
-                  <th>Errors</th>
-                  <th>Slow</th>
-                  <th>Avg ms</th>
-                  <th>Peak ms</th>
-                </tr>
-              </thead>
-              <tbody id="route-metrics-body"></tbody>
-            </table>
-          </div>
-        </div>
+          </section>
 
-        <div class="card">
-          <div class="section-header">
-            <div>
-              <h3>Activity Log</h3>
-              <p class="subtle">Running event stream for warnings, errors, and slow-request detection.</p>
+          <section id="ops-logs" class="ops-card ops-log-card">
+            <div class="section-header">
+              <div>
+                <h3>Server Logs</h3>
+                <p class="subtle">Choose a main PM2 process and inspect recent logs without leaving the admin page.</p>
+              </div>
             </div>
-          </div>
-          <div id="event-list" class="event-list"></div>
-        </div>
-      </div>
-
-      <div class="grid">
-        <div class="card">
-          <h3>Container CPU</h3>
-          <p class="subtle">Combined CPU usage across running Docker workloads on this host.</p>
-          <div class="chart-container">
-            <canvas id="containerCpuChart"></canvas>
-          </div>
-        </div>
-
-        <div class="card">
-          <h3>Container Memory</h3>
-          <p class="subtle">Total memory footprint for the tracked containers in the active Docker runtime.</p>
-          <div class="chart-container">
-            <canvas id="containerMemoryChart"></canvas>
-          </div>
-        </div>
-      </div>
-
-      <div class="grid">
-        <div class="card">
-          <div class="section-header">
-            <div>
-              <h3>Page Experience</h3>
-              <p class="subtle">Which admin pages are feeling slow from the browser’s point of view.</p>
+            <div class="toolbar">
+              <select id="service-log-select" aria-label="Select service logs"></select>
+              <button class="button-primary" onclick="refreshSelectedLogs()">Refresh logs</button>
             </div>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Page</th>
-                  <th>Samples</th>
-                  <th>Avg load</th>
-                  <th>Avg LCP</th>
-                  <th>Avg INP</th>
-                  <th>Avg CLS</th>
-                </tr>
-              </thead>
-              <tbody id="page-metrics-body"></tbody>
-            </table>
-          </div>
-        </div>
+            <pre id="service-log-output" class="log-console">Choose a service to load logs.</pre>
+          </section>
 
-        <div class="card">
-          <div class="section-header">
-            <div>
-              <h3>Running Containers</h3>
-              <p class="subtle">Current Docker workloads with CPU, memory, and network usage.</p>
+          <section id="ops-services" class="ops-two-col">
+            <div class="ops-card">
+              <div class="section-header">
+                <div>
+                  <h3>System Services</h3>
+                  <p class="subtle">PM2 process health, resource pressure, uptime, and controls.</p>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Service</th>
+                      <th>Status</th>
+                      <th>CPU</th>
+                      <th>Memory</th>
+                      <th>Uptime</th>
+                      <th>Restarts</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="service-metrics-body"></tbody>
+                </table>
+              </div>
             </div>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Container</th>
-                  <th>CPU %</th>
-                  <th>Memory</th>
-                  <th>Mem %</th>
-                  <th>PIDs</th>
-                  <th>Network</th>
-                </tr>
-              </thead>
-              <tbody id="container-metrics-body"></tbody>
-            </table>
-          </div>
+
+            <div class="ops-card">
+              <div class="section-header">
+                <div>
+                  <h3>Deployment Control</h3>
+                  <p class="subtle">Safe shortcuts for the main WOLF surfaces.</p>
+                </div>
+              </div>
+              <div class="ops-deploy-grid">
+                <div class="ops-action-card">
+                  <strong>Full WOLF Stack</strong>
+                  <p class="subtle">Redeploys all services including frontend and backend refreshes.</p>
+                  <div class="project-actions">
+                    <button class="button-primary" onclick="triggerDeploy('')">Deploy All</button>
+                  </div>
+                </div>
+                <div class="ops-action-card">
+                  <strong>FD Dashboard</strong>
+                  <p class="subtle">Rebuilds and deploys the Furniture Distributors dashboard.</p>
+                  <div class="project-actions">
+                    <button class="button-secondary" onclick="triggerDeploy('--fd-only')">Deploy FD</button>
+                  </div>
+                </div>
+                <div class="ops-action-card">
+                  <strong>Admin Portal</strong>
+                  <p class="subtle">Refreshes this admin portal and static assets.</p>
+                  <div class="project-actions">
+                    <button class="button-secondary" onclick="triggerDeploy('--admin-only')">Deploy Admin</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section id="ops-usage" class="ops-section">
+            <div class="ops-section-title">
+              <div>
+                <h3>Usage, bottlenecks, and history</h3>
+                <p>Lower-noise diagnostics for the moments when we need to chase a slowdown or outage.</p>
+              </div>
+            </div>
+
+            <div class="ops-two-col">
+              <div class="ops-card">
+                <div class="section-header">
+                  <div>
+                    <h3>Slowest Routes</h3>
+                    <p class="subtle">Routes with the highest average response times in the current window.</p>
+                  </div>
+                </div>
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Route</th>
+                        <th>Hits</th>
+                        <th>Errors</th>
+                        <th>Slow</th>
+                        <th>Avg ms</th>
+                        <th>Peak ms</th>
+                      </tr>
+                    </thead>
+                    <tbody id="route-metrics-body"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="ops-card">
+                <div class="section-header">
+                  <div>
+                    <h3>Activity Log</h3>
+                    <p class="subtle">Warnings, errors, restarts, and slow-request detection.</p>
+                  </div>
+                </div>
+                <div id="event-list" class="event-list"></div>
+              </div>
+            </div>
+
+            <div class="ops-two-col">
+              <div class="ops-card">
+                <h3>Container CPU</h3>
+                <p class="subtle">Combined CPU usage across running Docker workloads on this host.</p>
+                <div class="chart-container">
+                  <canvas id="containerCpuChart"></canvas>
+                </div>
+              </div>
+
+              <div class="ops-card">
+                <h3>Container Memory</h3>
+                <p class="subtle">Total memory footprint for tracked containers in the active Docker runtime.</p>
+                <div class="chart-container">
+                  <canvas id="containerMemoryChart"></canvas>
+                </div>
+              </div>
+            </div>
+
+            <div class="ops-two-col">
+              <div class="ops-card">
+                <div class="section-header">
+                  <div>
+                    <h3>Page Experience</h3>
+                    <p class="subtle">Which admin pages feel slow from the browser point of view.</p>
+                  </div>
+                </div>
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Page</th>
+                        <th>Samples</th>
+                        <th>Avg load</th>
+                        <th>Avg LCP</th>
+                        <th>Avg INP</th>
+                        <th>Avg CLS</th>
+                      </tr>
+                    </thead>
+                    <tbody id="page-metrics-body"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="ops-card">
+                <div class="section-header">
+                  <div>
+                    <h3>Running Containers</h3>
+                    <p class="subtle">Current Docker workloads with CPU, memory, and network usage.</p>
+                  </div>
+                </div>
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Container</th>
+                        <th>CPU %</th>
+                        <th>Memory</th>
+                        <th>Mem %</th>
+                        <th>PIDs</th>
+                        <th>Network</th>
+                      </tr>
+                    </thead>
+                    <tbody id="container-metrics-body"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </section>
         </div>
       </div>
     </section>
@@ -1094,7 +1539,7 @@
       </div>
     </section>
 
-    <div class="footer-note">Dashboard Version: 2.0 Access Queue Preview</div>
+    <div class="footer-note">Wolf Admin v0.5.1.1939</div>
   </div>
 
   <script>
