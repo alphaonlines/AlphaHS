@@ -547,7 +547,7 @@
       display: grid;
       grid-template-columns: minmax(0, 1.6fr) minmax(280px, 0.8fr);
       gap: 18px;
-      padding: 22px;
+      padding: 18px;
       overflow: hidden;
       position: relative;
     }
@@ -575,7 +575,7 @@
 
     .ops-hero h2 {
       margin: 0;
-      font-size: clamp(2rem, 4vw, 3.8rem);
+      font-size: clamp(1.8rem, 3.2vw, 3rem);
       line-height: 0.95;
       letter-spacing: -0.05em;
       color: #f6fbff;
@@ -633,8 +633,38 @@
 
     .ops-kpi-grid {
       display: grid;
-      grid-template-columns: repeat(5, minmax(140px, 1fr));
+      grid-template-columns: repeat(4, minmax(140px, 1fr));
       gap: 12px;
+    }
+
+    .ops-snapshot {
+      border: 1px solid rgba(148, 190, 225, 0.18);
+      border-radius: 22px;
+      padding: 18px;
+      background: rgba(4, 12, 23, 0.42);
+    }
+
+    .ops-snapshot-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: flex-end;
+      margin-bottom: 14px;
+    }
+
+    .ops-snapshot-head h3 {
+      margin: 0;
+      color: #f6fbff;
+      font-size: 1.25rem;
+    }
+
+    .ops-snapshot-head p {
+      margin: 0;
+    }
+
+    .ops-kpi-grid--compact {
+      grid-template-columns: repeat(3, minmax(130px, 1fr));
+      margin-top: 12px;
     }
 
     .ops-kpi {
@@ -660,6 +690,61 @@
       font-size: 1.7rem;
       line-height: 1;
       margin-top: 18px;
+    }
+
+    .ops-details,
+    .ops-drawer {
+      border: 1px solid rgba(148, 190, 225, 0.16);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.035);
+      overflow: hidden;
+    }
+
+    .ops-details {
+      margin-top: 14px;
+      padding: 12px 14px;
+    }
+
+    .ops-details summary,
+    .ops-drawer summary {
+      cursor: pointer;
+      color: #d8ecff;
+      font-weight: 800;
+    }
+
+    .ops-details summary::marker,
+    .ops-drawer summary::marker {
+      color: #65c7ff;
+    }
+
+    .ops-drawer {
+      padding: 0;
+      background: linear-gradient(180deg, rgba(13, 32, 52, 0.86), rgba(8, 20, 34, 0.9));
+    }
+
+    .ops-drawer > summary {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: center;
+      padding: 18px 20px;
+      list-style-position: inside;
+    }
+
+    .ops-drawer > summary span {
+      color: #f6fbff;
+      font-size: 1.12rem;
+    }
+
+    .ops-drawer > summary small {
+      color: #9eb3c7;
+      font-weight: 600;
+    }
+
+    .ops-drawer-grid {
+      display: grid;
+      gap: 18px;
+      padding: 0 18px 18px;
     }
 
     .ops-two-col {
@@ -720,7 +805,9 @@
 
     .ops-deploy-grid {
       display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 12px;
+      margin-top: 12px;
     }
 
     .ops-action-card {
@@ -978,6 +1065,11 @@
       .ops-kpi-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
+
+      .ops-kpi-grid--compact,
+      .ops-deploy-grid {
+        grid-template-columns: 1fr;
+      }
     }
 
     @media (max-width: 768px) {
@@ -1126,7 +1218,7 @@
             <a href="#ops-users">Users</a>
             <a href="#ops-logs">Logs</a>
             <a href="#ops-services">Services</a>
-            <a href="#ops-usage">Usage</a>
+            <a href="#ops-usage">Details</a>
           </nav>
 
           <div class="ops-rail-footer">
@@ -1139,9 +1231,9 @@
           <section id="ops-overview" class="ops-hero">
             <div>
               <p class="ops-eyebrow">Super user command center</p>
-              <h2>Live server operations without the clutter.</h2>
+              <h2>WOLF operations at a glance.</h2>
               <p>
-                See who is logged in, what services are running, and where usage is building before it turns into a fire drill.
+                Start with the few signals that matter most. Open the deeper diagnostics only when something needs investigation.
               </p>
             </div>
 
@@ -1170,80 +1262,88 @@
             </div>
           </section>
 
-          <section class="ops-kpi-grid" aria-label="Admin performance summary">
-            <div class="ops-kpi">
-              <span>Requests / hour</span>
-              <strong id="requests-hour">--</strong>
+          <section class="ops-snapshot" aria-label="Admin performance summary">
+            <div class="ops-snapshot-head">
+              <div>
+                <p class="ops-eyebrow">At a glance</p>
+                <h3>What needs attention first</h3>
+              </div>
             </div>
-            <div class="ops-kpi">
-              <span>Avg response</span>
-              <strong id="avg-response">-- ms</strong>
+
+            <div class="ops-kpi-grid">
+              <div class="ops-kpi">
+                <span>Active sessions</span>
+                <strong id="active-sessions">--</strong>
+              </div>
+              <div class="ops-kpi">
+                <span>Requests / hour</span>
+                <strong id="requests-hour">--</strong>
+              </div>
+              <div class="ops-kpi">
+                <span>Avg response</span>
+                <strong id="avg-response">-- ms</strong>
+              </div>
+              <div class="ops-kpi">
+                <span>Slow requests</span>
+                <strong id="slow-requests">--</strong>
+              </div>
             </div>
-            <div class="ops-kpi">
-              <span>Slow requests</span>
-              <strong id="slow-requests">--</strong>
-            </div>
-            <div class="ops-kpi">
-              <span>Active sessions</span>
-              <strong id="active-sessions">--</strong>
-            </div>
-            <div class="ops-kpi">
-              <span>Socket clients</span>
-              <strong id="socket-clients">--</strong>
-            </div>
-            <div class="ops-kpi">
-              <span>Event-loop lag</span>
-              <strong id="event-loop-lag">-- ms</strong>
-            </div>
-            <div class="ops-kpi">
-              <span>Avg page load</span>
-              <strong id="avg-page-load">-- ms</strong>
-            </div>
-            <div class="ops-kpi">
-              <span>Avg LCP</span>
-              <strong id="avg-lcp">-- ms</strong>
-            </div>
-            <div class="ops-kpi">
-              <span>Avg INP</span>
-              <strong id="avg-inp">-- ms</strong>
-            </div>
-            <div class="ops-kpi">
-              <span>Containers tracked</span>
-              <strong id="tracked-containers">--</strong>
-            </div>
+
+            <details class="ops-details">
+              <summary>Show technical diagnostics</summary>
+              <div class="ops-kpi-grid ops-kpi-grid--compact">
+                <div class="ops-kpi">
+                  <span>Socket clients</span>
+                  <strong id="socket-clients">--</strong>
+                </div>
+                <div class="ops-kpi">
+                  <span>Event-loop lag</span>
+                  <strong id="event-loop-lag">-- ms</strong>
+                </div>
+                <div class="ops-kpi">
+                  <span>Avg page load</span>
+                  <strong id="avg-page-load">-- ms</strong>
+                </div>
+                <div class="ops-kpi">
+                  <span>Avg LCP</span>
+                  <strong id="avg-lcp">-- ms</strong>
+                </div>
+                <div class="ops-kpi">
+                  <span>Avg INP</span>
+                  <strong id="avg-inp">-- ms</strong>
+                </div>
+                <div class="ops-kpi">
+                  <span>Containers tracked</span>
+                  <strong id="tracked-containers">--</strong>
+                </div>
+              </div>
+            </details>
           </section>
 
-          <section id="ops-users" class="ops-two-col">
-            <div class="ops-card is-primary">
-              <div class="section-header">
-                <div>
-                  <h3>Logged-in Users</h3>
-                  <p class="subtle">Active admin sessions right now, including when each session expires.</p>
-                </div>
-                <div id="user-activity-refresh" class="pill">Waiting for users</div>
+          <section id="ops-users" class="ops-card is-primary">
+            <div class="section-header">
+              <div>
+                <h3>Logged-in Users</h3>
+                <p class="subtle">Active admin sessions right now, including when each session expires.</p>
               </div>
-              <div class="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>User</th>
-                      <th>Role</th>
-                      <th>Last login</th>
-                      <th>Session expires</th>
-                    </tr>
-                  </thead>
-                  <tbody id="active-user-body"></tbody>
-                </table>
-              </div>
+              <div id="user-activity-refresh" class="pill">Waiting for users</div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>User</th>
+                    <th>Role</th>
+                    <th>Last login</th>
+                    <th>Session expires</th>
+                  </tr>
+                </thead>
+                <tbody id="active-user-body"></tbody>
+              </table>
             </div>
 
-            <div class="ops-card">
-              <div class="section-header">
-                <div>
-                  <h3>Recent Logins</h3>
-                  <p class="subtle">Approved users and their most recent admin access time.</p>
-                </div>
-              </div>
+            <details class="ops-details">
+              <summary>Show recent login history</summary>
               <div class="table-wrap">
                 <table>
                   <thead>
@@ -1257,7 +1357,7 @@
                   <tbody id="recent-login-body"></tbody>
                 </table>
               </div>
-            </div>
+            </details>
           </section>
 
           <section id="ops-logs" class="ops-card ops-log-card">
@@ -1274,39 +1374,32 @@
             <pre id="service-log-output" class="log-console">Choose a service to load logs.</pre>
           </section>
 
-          <section id="ops-services" class="ops-two-col">
-            <div class="ops-card">
-              <div class="section-header">
-                <div>
-                  <h3>System Services</h3>
-                  <p class="subtle">PM2 process health, resource pressure, uptime, and controls.</p>
-                </div>
-              </div>
-              <div class="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Service</th>
-                      <th>Status</th>
-                      <th>CPU</th>
-                      <th>Memory</th>
-                      <th>Uptime</th>
-                      <th>Restarts</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody id="service-metrics-body"></tbody>
-                </table>
+          <section id="ops-services" class="ops-card">
+            <div class="section-header">
+              <div>
+                <h3>System Services</h3>
+                <p class="subtle">PM2 process health, resource pressure, uptime, and controls.</p>
               </div>
             </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Service</th>
+                    <th>Status</th>
+                    <th>CPU</th>
+                    <th>Memory</th>
+                    <th>Uptime</th>
+                    <th>Restarts</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="service-metrics-body"></tbody>
+              </table>
+            </div>
 
-            <div class="ops-card">
-              <div class="section-header">
-                <div>
-                  <h3>Deployment Control</h3>
-                  <p class="subtle">Safe shortcuts for the main WOLF surfaces.</p>
-                </div>
-              </div>
+            <details class="ops-details">
+              <summary>Show deployment shortcuts</summary>
               <div class="ops-deploy-grid">
                 <div class="ops-action-card">
                   <strong>Full WOLF Stack</strong>
@@ -1330,120 +1423,122 @@
                   </div>
                 </div>
               </div>
-            </div>
+            </details>
           </section>
 
           <section id="ops-usage" class="ops-section">
-            <div class="ops-section-title">
-              <div>
-                <h3>Usage, bottlenecks, and history</h3>
-                <p>Lower-noise diagnostics for the moments when we need to chase a slowdown or outage.</p>
-              </div>
-            </div>
+            <details class="ops-drawer">
+              <summary>
+                <span>Usage, bottlenecks, and history</span>
+                <small>Open when diagnosing a slowdown or outage</small>
+              </summary>
 
-            <div class="ops-two-col">
-              <div class="ops-card">
-                <div class="section-header">
-                  <div>
-                    <h3>Slowest Routes</h3>
-                    <p class="subtle">Routes with the highest average response times in the current window.</p>
+              <div class="ops-drawer-grid">
+                <div class="ops-two-col">
+                  <div class="ops-card">
+                    <div class="section-header">
+                      <div>
+                        <h3>Slowest Routes</h3>
+                        <p class="subtle">Routes with the highest average response times in the current window.</p>
+                      </div>
+                    </div>
+                    <div class="table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Route</th>
+                            <th>Hits</th>
+                            <th>Errors</th>
+                            <th>Slow</th>
+                            <th>Avg ms</th>
+                            <th>Peak ms</th>
+                          </tr>
+                        </thead>
+                        <tbody id="route-metrics-body"></tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <div class="ops-card">
+                    <div class="section-header">
+                      <div>
+                        <h3>Activity Log</h3>
+                        <p class="subtle">Warnings, errors, restarts, and slow-request detection.</p>
+                      </div>
+                    </div>
+                    <div id="event-list" class="event-list"></div>
                   </div>
                 </div>
-                <div class="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Route</th>
-                        <th>Hits</th>
-                        <th>Errors</th>
-                        <th>Slow</th>
-                        <th>Avg ms</th>
-                        <th>Peak ms</th>
-                      </tr>
-                    </thead>
-                    <tbody id="route-metrics-body"></tbody>
-                  </table>
-                </div>
-              </div>
 
-              <div class="ops-card">
-                <div class="section-header">
-                  <div>
-                    <h3>Activity Log</h3>
-                    <p class="subtle">Warnings, errors, restarts, and slow-request detection.</p>
+                <div class="ops-two-col">
+                  <div class="ops-card">
+                    <h3>Container CPU</h3>
+                    <p class="subtle">Combined CPU usage across running Docker workloads on this host.</p>
+                    <div class="chart-container">
+                      <canvas id="containerCpuChart"></canvas>
+                    </div>
+                  </div>
+
+                  <div class="ops-card">
+                    <h3>Container Memory</h3>
+                    <p class="subtle">Total memory footprint for tracked containers in the active Docker runtime.</p>
+                    <div class="chart-container">
+                      <canvas id="containerMemoryChart"></canvas>
+                    </div>
                   </div>
                 </div>
-                <div id="event-list" class="event-list"></div>
-              </div>
-            </div>
 
-            <div class="ops-two-col">
-              <div class="ops-card">
-                <h3>Container CPU</h3>
-                <p class="subtle">Combined CPU usage across running Docker workloads on this host.</p>
-                <div class="chart-container">
-                  <canvas id="containerCpuChart"></canvas>
-                </div>
-              </div>
+                <div class="ops-two-col">
+                  <div class="ops-card">
+                    <div class="section-header">
+                      <div>
+                        <h3>Page Experience</h3>
+                        <p class="subtle">Which admin pages feel slow from the browser point of view.</p>
+                      </div>
+                    </div>
+                    <div class="table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Page</th>
+                            <th>Samples</th>
+                            <th>Avg load</th>
+                            <th>Avg LCP</th>
+                            <th>Avg INP</th>
+                            <th>Avg CLS</th>
+                          </tr>
+                        </thead>
+                        <tbody id="page-metrics-body"></tbody>
+                      </table>
+                    </div>
+                  </div>
 
-              <div class="ops-card">
-                <h3>Container Memory</h3>
-                <p class="subtle">Total memory footprint for tracked containers in the active Docker runtime.</p>
-                <div class="chart-container">
-                  <canvas id="containerMemoryChart"></canvas>
-                </div>
-              </div>
-            </div>
-
-            <div class="ops-two-col">
-              <div class="ops-card">
-                <div class="section-header">
-                  <div>
-                    <h3>Page Experience</h3>
-                    <p class="subtle">Which admin pages feel slow from the browser point of view.</p>
+                  <div class="ops-card">
+                    <div class="section-header">
+                      <div>
+                        <h3>Running Containers</h3>
+                        <p class="subtle">Current Docker workloads with CPU, memory, and network usage.</p>
+                      </div>
+                    </div>
+                    <div class="table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Container</th>
+                            <th>CPU %</th>
+                            <th>Memory</th>
+                            <th>Mem %</th>
+                            <th>PIDs</th>
+                            <th>Network</th>
+                          </tr>
+                        </thead>
+                        <tbody id="container-metrics-body"></tbody>
+                      </table>
+                    </div>
                   </div>
                 </div>
-                <div class="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Page</th>
-                        <th>Samples</th>
-                        <th>Avg load</th>
-                        <th>Avg LCP</th>
-                        <th>Avg INP</th>
-                        <th>Avg CLS</th>
-                      </tr>
-                    </thead>
-                    <tbody id="page-metrics-body"></tbody>
-                  </table>
-                </div>
               </div>
-
-              <div class="ops-card">
-                <div class="section-header">
-                  <div>
-                    <h3>Running Containers</h3>
-                    <p class="subtle">Current Docker workloads with CPU, memory, and network usage.</p>
-                  </div>
-                </div>
-                <div class="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Container</th>
-                        <th>CPU %</th>
-                        <th>Memory</th>
-                        <th>Mem %</th>
-                        <th>PIDs</th>
-                        <th>Network</th>
-                      </tr>
-                    </thead>
-                    <tbody id="container-metrics-body"></tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
+            </details>
           </section>
         </div>
       </div>
@@ -1539,7 +1634,7 @@
       </div>
     </section>
 
-    <div class="footer-note">Wolf Admin v0.5.1.1939</div>
+    <div class="footer-note">Wolf Admin v0.5.1.1948</div>
   </div>
 
   <script>
