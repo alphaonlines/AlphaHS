@@ -1,0 +1,28 @@
+{
+  "name": "wolf-server-dashboard",
+  "version": "0.4.28.1325",
+  "description": "Real-time server monitoring dashboard for WOLF",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.10.0",
+    "cors": "^2.8.5",
+    "dotenv": "^17.3.1",
+    "express": "^4.18.2",
+    "express-session": "^1.18.1",
+    "google-auth-library": "^9.15.1",
+    "socket.io": "^4.7.4",
+    "systeminformation": "^5.21.20"
+  },
+  "keywords": [
+    "dashboard",
+    "monitoring",
+    "server",
+    "node.js"
+  ],
+  "author": "opencode",
+  "license": "MIT"
+}

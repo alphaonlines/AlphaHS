@@ -1,0 +1,2431 @@
+const fs = require('fs');
+const path = require('path');
+const http = require('http');
+const os = require('os');
+const { execFile } = require('child_process');
+require('dotenv').config({ path: path.join(__dirname, '.env') });
+require('dotenv').config({ path: '/home/alphahs/WOLF-CENTRAL.env' });
+const express = require('express');
+const socketIo = require('socket.io');
+const cors = require('cors');
+const session = require('express-session');
+const Database = require('better-sqlite3');
+const { OAuth2Client } = require('google-auth-library');
+const si = require('systeminformation');
+const { monitorEventLoopDelay } = require('perf_hooks');
+
+const PORT = process.env.PORT || 9999;
+const ADMIN_BASE_PATH = process.env.ADMIN_BASE_PATH || '/admin';
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
+const ALLOWED_GOOGLE_DOMAIN = (process.env.ALLOWED_GOOGLE_DOMAIN || 'furnituredistributors.net').toLowerCase();
+const REQUEST_SLOW_MS = Number(process.env.REQUEST_SLOW_MS || 1200);
+const OWNER_EMAILS = new Set(
+  (process.env.OWNER_EMAILS || '')
+    .split(',')
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean)
+);
+const SUPER_USER_EMAILS = new Set(
+  (process.env.SUPER_USER_EMAILS || '')
+    .split(',')
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean)
+);
+const SESSION_SECRET = process.env.SESSION_SECRET || 'wolf-dashboard-dev-secret-change-me';
+const DEFAULT_WORKSPACE_NAME = 'Furniture Distributors';
+const DEFAULT_PROJECTS = [
+  {
+    id: 'wolf-admin',
+    name: 'WOLF Admin',
+    description: 'Private super-admin portal for server, project, and performance management.',
+    kind: 'admin',
+    appUrl: 'https://wolf.discount/admin',
+    healthUrl: 'http://127.0.0.1:9999/health',
+    notes: 'Primary owner control center'
+  },
+  {
+    id: 'fd-dashboard',
+    name: 'FD Dashboard',
+    description: 'Furniture Distributors employee dashboard and analytics workspace.',
+    kind: 'dashboard',
+    appUrl: 'https://furnituredistributors.wolf.discount/fd/',
+    healthUrl: 'http://127.0.0.1:5057/health',
+    notes: 'Main internal operations dashboard'
+  },
+  {
+    id: 'fd-public-site',
+    name: 'FD Public Site',
+    description: 'Public Furniture Distributors marketing and specials site.',
+    kind: 'website',
+    appUrl: 'https://furnituredistributors.wolf.discount/',
+    healthUrl: 'https://furnituredistributors.wolf.discount/',
+    notes: 'Public-facing web presence'
+  }
+];
+const DEFAULT_FLEET_NODES = [
+  { id: 'msi-laptop', name: 'MSI Laptop', ip: '192.168.4.80', role: 'Windows AI Laptop', ports: [3389, 22, 11434], osType: 'windows', sshUser: 'antho' },
+  { id: 'rogflow', name: 'rogflow', ip: '192.168.4.45', role: 'Windows Node', ports: [22, 3389], osType: 'windows', sshUser: 'antho' },
+  { id: 'alphass', name: 'alphass', ip: '192.168.4.37', role: 'Linux Worker', ports: [22], osType: 'linux', sshUser: 'alphabs' },
+  { id: 'alphabs1', name: 'alphabs1', ip: '192.168.4.174', role: 'Linux Worker', ports: [22, 11434], osType: 'linux', sshUser: 'alphabs1' },
+  { id: 'alphabs', name: 'alphabs', ip: '192.168.4.187', role: 'Linux Worker', ports: [22, 11434], osType: 'linux', sshUser: 'alphabs' },
+  { id: 'alphabs3', name: 'alphabs3', ip: '192.168.4.209', role: 'Wallboard Monitor', ports: [22, 3389], osType: 'linux', sshUser: 'alphabs3' },
+  { id: 'alphahs2', name: 'alphahs2', ip: '192.168.4.111', role: 'LLM Node', ports: [11434, 22], osType: 'linux', sshUser: 'alphahs2' },
+  { id: 'alphabs2', name: 'alphabs2', ip: '192.168.4.188', role: 'LLM Node', ports: [11434, 22], osType: 'linux', sshUser: 'alphabs2' },
+  { id: 'home7', name: 'home7', ip: '192.168.4.155', role: 'LLM Node', ports: [11434, 22], osType: 'linux', sshUser: 'home7' },
+  { id: 'debian', name: 'debian', ip: '192.168.4.179', role: 'Linux Node', ports: [11434, 22], osType: 'linux', sshUser: 'debian' },
+  { id: 'kali', name: 'kali', ip: '192.168.4.177', role: 'Kali Linux', ports: [22], osType: 'linux', sshUser: 'kali' }
+];
+const DEFAULT_LOCAL_MONITOR_ALLOWED_IPS = ['192.168.4.209'];
+const FLEET_SSH_KEY_PATH = '/home/alphahs/.ssh/id_ed25519';
+const LOCAL_MONITOR_ALLOWED_IPS = new Set(
+  (process.env.LOCAL_MONITOR_ALLOWED_IPS || DEFAULT_LOCAL_MONITOR_ALLOWED_IPS.join(','))
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .flatMap((ip) => [ip, `::ffff:${ip}`])
+);
+const EMPTY_GPU_STATUS = {
+  available: false,
+  name: 'GPU unavailable',
+  utilization: null,
+  memoryUsedMb: null,
+  memoryTotalMb: null,
+  temperatureC: null,
+  driverVersion: null,
+  powerDrawWatts: null,
+  secureBootEnabled: false,
+  note: 'GPU metrics pending'
+};
+
+const app = express();
+const server = http.createServer(app);
+const io = socketIo(server, {
+  path: `${ADMIN_BASE_PATH}/socket.io`
+});
+
+const dataDir = path.join(__dirname, 'data');
+const databasePath = path.join(dataDir, 'wolf-dashboard.sqlite');
+
+fs.mkdirSync(dataDir, { recursive: true });
+
+const db = new Database(databasePath);
+const googleClient = GOOGLE_CLIENT_ID ? new OAuth2Client(GOOGLE_CLIENT_ID) : null;
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS users (
+    email TEXT PRIMARY KEY,
+    google_sub TEXT UNIQUE,
+    given_name TEXT,
+    family_name TEXT,
+    full_name TEXT,
+    phone TEXT,
+    picture TEXT,
+    role TEXT NOT NULL DEFAULT 'member',
+    status TEXT NOT NULL DEFAULT 'pending',
+    requested_workspace TEXT NOT NULL DEFAULT '${DEFAULT_WORKSPACE_NAME}',
+    request_notes TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    requested_at TEXT,
+    approved_at TEXT,
+    approved_by TEXT,
+    last_login_at TEXT
+  )
+`);
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS performance_snapshots (
+    timestamp TEXT PRIMARY KEY,
+    cpu_usage INTEGER,
+    cpu_cores INTEGER,
+    memory_total INTEGER,
+    memory_used INTEGER,
+    memory_usage INTEGER,
+    disk_total INTEGER,
+    disk_used INTEGER,
+    disk_usage INTEGER,
+    network_rx INTEGER,
+    network_tx INTEGER,
+    load_1min REAL,
+    load_5min REAL,
+    load_15min REAL,
+    uptime_seconds INTEGER,
+    process_rss_bytes INTEGER,
+    process_heap_used_bytes INTEGER,
+    process_heap_total_bytes INTEGER,
+    event_loop_lag_ms REAL,
+    socket_clients INTEGER,
+    approved_users INTEGER,
+    pending_users INTEGER,
+    denied_users INTEGER,
+    active_sessions INTEGER
+  );
+
+  CREATE TABLE IF NOT EXISTS request_metrics (
+    bucket_minute TEXT NOT NULL,
+    method TEXT NOT NULL,
+    route_key TEXT NOT NULL,
+    request_count INTEGER NOT NULL DEFAULT 0,
+    error_count INTEGER NOT NULL DEFAULT 0,
+    slow_count INTEGER NOT NULL DEFAULT 0,
+    total_duration_ms REAL NOT NULL DEFAULT 0,
+    max_duration_ms REAL NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (bucket_minute, method, route_key)
+  );
+
+  CREATE TABLE IF NOT EXISTS performance_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    timestamp TEXT NOT NULL,
+    level TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    message TEXT NOT NULL,
+    details_json TEXT
+  );
+
+  CREATE TABLE IF NOT EXISTS container_snapshots (
+    bucket_minute TEXT NOT NULL,
+    container_name TEXT NOT NULL,
+    container_id TEXT,
+    image TEXT,
+    status TEXT,
+    cpu_percent REAL,
+    mem_usage_bytes INTEGER,
+    mem_limit_bytes INTEGER,
+    mem_percent REAL,
+    net_rx_bytes INTEGER,
+    net_tx_bytes INTEGER,
+    pids INTEGER,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (bucket_minute, container_name)
+  );
+
+  CREATE TABLE IF NOT EXISTS client_performance (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    timestamp TEXT NOT NULL,
+    bucket_minute TEXT NOT NULL,
+    page_path TEXT NOT NULL,
+    page_type TEXT NOT NULL,
+    user_email TEXT,
+    user_role TEXT,
+    navigation_type TEXT,
+    dns_ms REAL,
+    connect_ms REAL,
+    request_ms REAL,
+    response_ms REAL,
+    ttfb_ms REAL,
+    dom_content_loaded_ms REAL,
+    dom_complete_ms REAL,
+    load_event_ms REAL,
+    fcp_ms REAL,
+    lcp_ms REAL,
+    cls_score REAL,
+    inp_ms REAL,
+    js_heap_used_bytes INTEGER,
+    device_memory_gb REAL,
+    hardware_concurrency INTEGER,
+    network_rtt_ms REAL,
+    downlink_mbps REAL,
+    render_blocking_count INTEGER,
+    created_at TEXT NOT NULL
+  );
+`);
+
+db.exec(`
+  CREATE INDEX IF NOT EXISTS idx_client_performance_bucket
+  ON client_performance(bucket_minute);
+`);
+
+const insertUserStatement = db.prepare(`
+  INSERT INTO users (
+    email,
+    google_sub,
+    given_name,
+    family_name,
+    full_name,
+    phone,
+    picture,
+    role,
+    status,
+    requested_workspace,
+    request_notes,
+    created_at,
+    updated_at,
+    requested_at,
+    approved_at,
+    approved_by,
+    last_login_at
+  ) VALUES (
+    @email,
+    @google_sub,
+    @given_name,
+    @family_name,
+    @full_name,
+    @phone,
+    @picture,
+    @role,
+    @status,
+    @requested_workspace,
+    @request_notes,
+    @created_at,
+    @updated_at,
+    @requested_at,
+    @approved_at,
+    @approved_by,
+    @last_login_at
+  )
+`);
+const updateUserFromGoogleStatement = db.prepare(`
+  UPDATE users
+  SET
+    google_sub = @google_sub,
+    given_name = @given_name,
+    family_name = @family_name,
+    full_name = @full_name,
+    picture = @picture,
+    updated_at = @updated_at,
+    last_login_at = @last_login_at
+  WHERE email = @email
+`);
+const promoteOwnerStatement = db.prepare(`
+  UPDATE users
+  SET
+    role = 'owner',
+    status = 'approved',
+    approved_at = COALESCE(approved_at, @approved_at),
+    approved_by = COALESCE(approved_by, @approved_by),
+    updated_at = @updated_at
+  WHERE email = @email
+`);
+const getUserByEmailStatement = db.prepare(`
+  SELECT
+    email,
+    google_sub,
+    given_name,
+    family_name,
+    full_name,
+    phone,
+    picture,
+    role,
+    status,
+    requested_workspace,
+    request_notes,
+    created_at,
+    updated_at,
+    requested_at,
+    approved_at,
+    approved_by,
+    last_login_at
+  FROM users
+  WHERE email = ?
+`);
+const updateAccessRequestStatement = db.prepare(`
+  UPDATE users
+  SET
+    phone = @phone,
+    request_notes = @request_notes,
+    requested_workspace = @requested_workspace,
+    requested_at = @requested_at,
+    updated_at = @updated_at
+  WHERE email = @email
+`);
+const listUsersStatement = db.prepare(`
+  SELECT
+    email,
+    given_name,
+    family_name,
+    full_name,
+    phone,
+    picture,
+    role,
+    status,
+    requested_workspace,
+    request_notes,
+    requested_at,
+    approved_at,
+    approved_by,
+    last_login_at
+  FROM users
+  ORDER BY
+    CASE status
+      WHEN 'pending' THEN 0
+      WHEN 'approved' THEN 1
+      ELSE 2
+    END,
+    COALESCE(requested_at, approved_at, last_login_at) DESC
+`);
+const updateApprovalStatement = db.prepare(`
+  UPDATE users
+  SET
+    status = @status,
+    role = @role,
+    approved_at = @approved_at,
+    approved_by = @approved_by,
+    updated_at = @updated_at
+  WHERE email = @email
+`);
+const upsertSnapshotStatement = db.prepare(`
+  INSERT INTO performance_snapshots (
+    timestamp,
+    cpu_usage,
+    cpu_cores,
+    memory_total,
+    memory_used,
+    memory_usage,
+    disk_total,
+    disk_used,
+    disk_usage,
+    network_rx,
+    network_tx,
+    load_1min,
+    load_5min,
+    load_15min,
+    uptime_seconds,
+    process_rss_bytes,
+    process_heap_used_bytes,
+    process_heap_total_bytes,
+    event_loop_lag_ms,
+    socket_clients,
+    approved_users,
+    pending_users,
+    denied_users,
+    active_sessions
+  ) VALUES (
+    @timestamp,
+    @cpu_usage,
+    @cpu_cores,
+    @memory_total,
+    @memory_used,
+    @memory_usage,
+    @disk_total,
+    @disk_used,
+    @disk_usage,
+    @network_rx,
+    @network_tx,
+    @load_1min,
+    @load_5min,
+    @load_15min,
+    @uptime_seconds,
+    @process_rss_bytes,
+    @process_heap_used_bytes,
+    @process_heap_total_bytes,
+    @event_loop_lag_ms,
+    @socket_clients,
+    @approved_users,
+    @pending_users,
+    @denied_users,
+    @active_sessions
+  )
+`);
+const upsertRequestMetricStatement = db.prepare(`
+  INSERT INTO request_metrics (
+    bucket_minute,
+    method,
+    route_key,
+    request_count,
+    error_count,
+    slow_count,
+    total_duration_ms,
+    max_duration_ms,
+    updated_at
+  ) VALUES (
+    @bucket_minute,
+    @method,
+    @route_key,
+    @request_count,
+    @error_count,
+    @slow_count,
+    @total_duration_ms,
+    @max_duration_ms,
+    @updated_at
+  )
+  ON CONFLICT(bucket_minute, method, route_key) DO UPDATE SET
+    request_count = request_count + excluded.request_count,
+    error_count = error_count + excluded.error_count,
+    slow_count = slow_count + excluded.slow_count,
+    total_duration_ms = total_duration_ms + excluded.total_duration_ms,
+    max_duration_ms = CASE
+      WHEN excluded.max_duration_ms > request_metrics.max_duration_ms THEN excluded.max_duration_ms
+      ELSE request_metrics.max_duration_ms
+    END,
+    updated_at = excluded.updated_at
+`);
+const insertPerformanceEventStatement = db.prepare(`
+  INSERT INTO performance_events (
+    timestamp,
+    level,
+    scope,
+    message,
+    details_json
+  ) VALUES (
+    @timestamp,
+    @level,
+    @scope,
+    @message,
+    @details_json
+  )
+`);
+const upsertContainerSnapshotStatement = db.prepare(`
+  INSERT INTO container_snapshots (
+    bucket_minute,
+    container_name,
+    container_id,
+    image,
+    status,
+    cpu_percent,
+    mem_usage_bytes,
+    mem_limit_bytes,
+    mem_percent,
+    net_rx_bytes,
+    net_tx_bytes,
+    pids,
+    updated_at
+  ) VALUES (
+    @bucket_minute,
+    @container_name,
+    @container_id,
+    @image,
+    @status,
+    @cpu_percent,
+    @mem_usage_bytes,
+    @mem_limit_bytes,
+    @mem_percent,
+    @net_rx_bytes,
+    @net_tx_bytes,
+    @pids,
+    @updated_at
+  )
+  ON CONFLICT(bucket_minute, container_name) DO UPDATE SET
+    container_id = excluded.container_id,
+    image = excluded.image,
+    status = excluded.status,
+    cpu_percent = excluded.cpu_percent,
+    mem_usage_bytes = excluded.mem_usage_bytes,
+    mem_limit_bytes = excluded.mem_limit_bytes,
+    mem_percent = excluded.mem_percent,
+    net_rx_bytes = excluded.net_rx_bytes,
+    net_tx_bytes = excluded.net_tx_bytes,
+    pids = excluded.pids,
+    updated_at = excluded.updated_at
+`);
+const insertClientPerformanceStatement = db.prepare(`
+  INSERT INTO client_performance (
+    timestamp,
+    bucket_minute,
+    page_path,
+    page_type,
+    user_email,
+    user_role,
+    navigation_type,
+    dns_ms,
+    connect_ms,
+    request_ms,
+    response_ms,
+    ttfb_ms,
+    dom_content_loaded_ms,
+    dom_complete_ms,
+    load_event_ms,
+    fcp_ms,
+    lcp_ms,
+    cls_score,
+    inp_ms,
+    js_heap_used_bytes,
+    device_memory_gb,
+    hardware_concurrency,
+    network_rtt_ms,
+    downlink_mbps,
+    render_blocking_count,
+    created_at
+  ) VALUES (
+    @timestamp,
+    @bucket_minute,
+    @page_path,
+    @page_type,
+    @user_email,
+    @user_role,
+    @navigation_type,
+    @dns_ms,
+    @connect_ms,
+    @request_ms,
+    @response_ms,
+    @ttfb_ms,
+    @dom_content_loaded_ms,
+    @dom_complete_ms,
+    @load_event_ms,
+    @fcp_ms,
+    @lcp_ms,
+    @cls_score,
+    @inp_ms,
+    @js_heap_used_bytes,
+    @device_memory_gb,
+    @hardware_concurrency,
+    @network_rtt_ms,
+    @downlink_mbps,
+    @render_blocking_count,
+    @created_at
+  )
+`);
+const countUsersByStatusStatement = db.prepare(`
+  SELECT
+    SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) AS approved_users,
+    SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending_users,
+    SUM(CASE WHEN status = 'denied' THEN 1 ELSE 0 END) AS denied_users
+  FROM users
+`);
+
+// Store dashboard historical data in memory for chart backfill.
+let historicalData = [];
+let latestAdminSnapshot = null;
+let latestFleetSnapshot = { known: [], extra: [], updatedAt: null };
+let latestLocalMonitorMeta = null;
+let latestLocalMonitorGpu = { ...EMPTY_GPU_STATUS };
+const eventCooldowns = new Map();
+const eventLoopMonitor = monitorEventLoopDelay({ resolution: 20 });
+eventLoopMonitor.enable();
+const adminProjects = parseProjectRegistry(process.env.ADMIN_PROJECTS_JSON);
+
+app.set('trust proxy', 1);
+app.use(cors({ origin: true, credentials: true }));
+app.use(express.json());
+app.use((req, _res, next) => {
+  if (
+    req.url.startsWith(`${ADMIN_BASE_PATH}/api/`) ||
+    req.url.startsWith(`${ADMIN_BASE_PATH}/auth/`)
+  ) {
+    req.url = req.url.slice(ADMIN_BASE_PATH.length) || '/';
+  }
+  next();
+});
+
+const sessionMiddleware = session({
+  name: 'wolf_dashboard_sid',
+  secret: SESSION_SECRET,
+  resave: false,
+  saveUninitialized: false,
+  cookie: {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: 'auto',
+    maxAge: 1000 * 60 * 60 * 12
+  }
+});
+const sessionStore = sessionMiddleware.store;
+
+app.use(sessionMiddleware);
+
+app.use((req, res, next) => {
+  if (!req.session.user?.email) {
+    return next();
+  }
+
+  const freshUser = getUserByEmail(req.session.user.email);
+
+  if (!freshUser) {
+    req.session.destroy(() => next());
+    return;
+  }
+
+  req.session.user = toSessionUser(freshUser);
+  next();
+});
+
+app.use((req, res, next) => {
+  const startedAt = process.hrtime.bigint();
+
+  res.on('finish', () => {
+    if (!req.path.startsWith('/api') && !req.path.startsWith(ADMIN_BASE_PATH)) {
+      return;
+    }
+
+    const durationMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
+    const routeKey = normalizeRouteKey(req.path);
+    const bucketMinute = nowMinuteIso();
+    const timestamp = nowIso();
+    const isError = res.statusCode >= 400 ? 1 : 0;
+    const isSlow = durationMs >= REQUEST_SLOW_MS ? 1 : 0;
+
+    upsertRequestMetricStatement.run({
+      bucket_minute: bucketMinute,
+      method: req.method,
+      route_key: routeKey,
+      request_count: 1,
+      error_count: isError,
+      slow_count: isSlow,
+      total_duration_ms: durationMs,
+      max_duration_ms: durationMs,
+      updated_at: timestamp
+    });
+
+    if (isSlow) {
+      recordPerformanceEvent('warn', 'request', `Slow request on ${routeKey}`, {
+        method: req.method,
+        routeKey,
+        statusCode: res.statusCode,
+        durationMs: Math.round(durationMs)
+      });
+    }
+  });
+
+  next();
+});
+
+io.use((socket, next) => {
+  sessionMiddleware(socket.request, {}, (error) => {
+    if (error) {
+      return next(error);
+    }
+
+    const email = socket.request.session?.user?.email;
+    const freshUser = email ? getUserByEmail(email) : null;
+
+    if (!freshUser || freshUser.status !== 'approved') {
+      return next(new Error('unauthorized'));
+    }
+
+    socket.request.session.user = toSessionUser(freshUser);
+    next();
+  });
+});
+
+app.get('/api/auth/session', (req, res) => {
+  res.json({
+    googleConfigured: Boolean(GOOGLE_CLIENT_ID),
+    googleClientId: GOOGLE_CLIENT_ID,
+    allowedDomain: ALLOWED_GOOGLE_DOMAIN,
+    ownerConfigured: OWNER_EMAILS.size > 0,
+    superUserConfigured: SUPER_USER_EMAILS.size > 0,
+    adminRestrictedToSuperUsers: true,
+    user: req.session.user || null
+  });
+});
+
+app.post('/auth/google', async (req, res) => {
+  if (!GOOGLE_CLIENT_ID || !googleClient) {
+    return res.status(503).json({
+      error: 'Google sign-in is not configured yet.',
+      code: 'google_not_configured'
+    });
+  }
+
+  const credential = String(req.body?.credential || '').trim();
+
+  if (!credential) {
+    return res.status(400).json({ error: 'Missing Google credential.' });
+  }
+
+  try {
+    const ticket = await googleClient.verifyIdToken({
+      idToken: credential,
+      audience: GOOGLE_CLIENT_ID
+    });
+    const payload = ticket.getPayload();
+
+    if (!payload?.email || payload.email_verified !== true) {
+      return res.status(403).json({ error: 'Google email verification is required.' });
+    }
+
+    const email = normalizeEmail(payload.email);
+    const signInTarget = String(req.body?.target || 'dashboard').trim().toLowerCase();
+
+    if (!email.endsWith(`@${ALLOWED_GOOGLE_DOMAIN}`)) {
+      return res.status(403).json({
+        error: `Only @${ALLOWED_GOOGLE_DOMAIN} accounts can request access.`
+      });
+    }
+
+    if (signInTarget === 'admin' && !SUPER_USER_EMAILS.has(email)) {
+      return res.status(403).json({
+        error: 'This admin portal only allows configured super-user accounts.'
+      });
+    }
+
+    const user = upsertGoogleUser(payload);
+    req.session.user = toSessionUser(user);
+
+    res.json({
+      ok: true,
+      user: req.session.user
+    });
+  } catch (error) {
+    console.error('Google sign-in failed:', error);
+    res.status(401).json({ error: 'Google sign-in failed. Please try again.' });
+  }
+});
+
+app.post('/api/logout', (req, res) => {
+  req.session.destroy(() => {
+    res.clearCookie('wolf_dashboard_sid');
+    res.json({ ok: true });
+  });
+});
+
+app.post('/api/access-request', requireSignedIn, (req, res) => {
+  const sessionUser = req.session.user;
+
+  if (sessionUser.status === 'approved') {
+    return res.status(400).json({ error: 'This account already has access.' });
+  }
+
+  const phone = String(req.body?.phone || '').trim();
+  const requestNotes = String(req.body?.requestNotes || '').trim().slice(0, 500);
+
+  if (!phone) {
+    return res.status(400).json({ error: 'Phone number is required.' });
+  }
+
+  const timestamp = nowIso();
+  updateAccessRequestStatement.run({
+    email: sessionUser.email,
+    phone,
+    request_notes: requestNotes || null,
+    requested_workspace: DEFAULT_WORKSPACE_NAME,
+    requested_at: timestamp,
+    updated_at: timestamp
+  });
+
+  const freshUser = getUserByEmail(sessionUser.email);
+  req.session.user = toSessionUser(freshUser);
+
+  res.json({
+    ok: true,
+    user: req.session.user
+  });
+});
+
+app.get('/api/access-requests', requireOwner, (req, res) => {
+  res.json({
+    requests: listUsersStatement.all()
+  });
+});
+
+app.post('/api/access-requests/approve', requireOwner, (req, res) => {
+  const email = normalizeEmail(req.body?.email || '');
+  const requestedRole = String(req.body?.role || 'member').trim().toLowerCase();
+  const role = ['member', 'viewer', 'admin', 'owner'].includes(requestedRole) ? requestedRole : 'member';
+
+  if (!email) {
+    return res.status(400).json({ error: 'Email is required.' });
+  }
+
+  const existingUser = getUserByEmail(email);
+
+  if (!existingUser) {
+    return res.status(404).json({ error: 'Access request not found.' });
+  }
+
+  const timestamp = nowIso();
+  updateApprovalStatement.run({
+    email,
+    status: 'approved',
+    role,
+    approved_at: timestamp,
+    approved_by: req.session.user.email,
+    updated_at: timestamp
+  });
+
+  res.json({
+    ok: true,
+    user: toSessionUser(getUserByEmail(email))
+  });
+});
+
+app.post('/api/access-requests/deny', requireOwner, (req, res) => {
+  const email = normalizeEmail(req.body?.email || '');
+
+  if (!email) {
+    return res.status(400).json({ error: 'Email is required.' });
+  }
+
+  const existingUser = getUserByEmail(email);
+
+  if (!existingUser) {
+    return res.status(404).json({ error: 'Access request not found.' });
+  }
+
+  const timestamp = nowIso();
+  updateApprovalStatement.run({
+    email,
+    status: 'pending',
+    role: existingUser.role || 'member',
+    approved_at: null,
+    approved_by: null,
+    updated_at: timestamp
+  });
+
+  res.json({ ok: true });
+});
+
+app.get(['/admin', '/admin/', '/admin/index.html'], (_req, res) => {
+  res.sendFile(path.join(__dirname, 'index.html'));
+});
+
+app.get('/api/admin/overview', requireSuperUser, async (_req, res) => {
+  try {
+    const [stats, specs, requestSummary, projects, containerSummary, pageSummary] = await Promise.all([
+      fetchStats(),
+      fetchServerSpecs(),
+      getRequestSummary(60),
+      Promise.all(adminProjects.map(probeProjectHealth)),
+      Promise.resolve(getContainerSummary(180)),
+      Promise.resolve(getClientPerformanceSummary(180))
+    ]);
+    const recentEvents = getRecentEvents(20);
+    res.json({
+      ok: true,
+      now: nowIso(),
+      stats,
+      specs,
+      requestSummary,
+      containerSummary,
+      pageSummary,
+      projects,
+      recentEvents
+    });
+  } catch (error) {
+    console.error('Error fetching admin overview:', error);
+    res.status(500).json({ error: 'Failed to fetch admin overview.' });
+  }
+});
+
+app.get('/api/admin/performance', requireSuperUser, async (req, res) => {
+  try {
+    const windowMinutes = Math.min(Math.max(Number(req.query?.minutes || 180), 15), 24 * 60);
+    res.json({
+      ok: true,
+      windowMinutes,
+      snapshots: getPerformanceSnapshots(windowMinutes),
+      requestMetrics: getRequestMetrics(windowMinutes),
+      routeMetrics: getTopRouteMetrics(windowMinutes),
+      containerMetrics: getContainerMetrics(windowMinutes),
+      latestContainers: getLatestContainerSnapshots(),
+      pageTrends: getClientPerformanceTrend(windowMinutes),
+      pageMetrics: getClientPerformanceByPage(windowMinutes),
+      recentPageViews: getRecentClientPerformance(15)
+    });
+  } catch (error) {
+    console.error('Error fetching performance metrics:', error);
+    res.status(500).json({ error: 'Failed to fetch performance metrics.' });
+  }
+});
+
+app.post('/api/admin/client-performance', requireSuperUser, (req, res) => {
+  const pagePath = String(req.body?.pagePath || '').trim().slice(0, 160);
+
+  if (!pagePath) {
+    return res.status(400).json({ error: 'Page path is required.' });
+  }
+
+  const timestamp = nowIso();
+  insertClientPerformanceStatement.run({
+    timestamp,
+    bucket_minute: nowMinuteIso(),
+    page_path: pagePath,
+    page_type: String(req.body?.pageType || 'admin').trim().slice(0, 40) || 'admin',
+    user_email: req.session.user.email,
+    user_role: req.session.user.role,
+    navigation_type: nullableText(req.body?.navigationType, 40),
+    dns_ms: nullableNumber(req.body?.dnsMs),
+    connect_ms: nullableNumber(req.body?.connectMs),
+    request_ms: nullableNumber(req.body?.requestMs),
+    response_ms: nullableNumber(req.body?.responseMs),
+    ttfb_ms: nullableNumber(req.body?.ttfbMs),
+    dom_content_loaded_ms: nullableNumber(req.body?.domContentLoadedMs),
+    dom_complete_ms: nullableNumber(req.body?.domCompleteMs),
+    load_event_ms: nullableNumber(req.body?.loadEventMs),
+    fcp_ms: nullableNumber(req.body?.fcpMs),
+    lcp_ms: nullableNumber(req.body?.lcpMs),
+    cls_score: nullableNumber(req.body?.clsScore),
+    inp_ms: nullableNumber(req.body?.inpMs),
+    js_heap_used_bytes: nullableInteger(req.body?.jsHeapUsedBytes),
+    device_memory_gb: nullableNumber(req.body?.deviceMemoryGb),
+    hardware_concurrency: nullableInteger(req.body?.hardwareConcurrency),
+    network_rtt_ms: nullableNumber(req.body?.networkRttMs),
+    downlink_mbps: nullableNumber(req.body?.downlinkMbps),
+    render_blocking_count: nullableInteger(req.body?.renderBlockingCount),
+    created_at: timestamp
+  });
+
+  db.prepare(`
+    DELETE FROM client_performance
+    WHERE id NOT IN (
+      SELECT id FROM client_performance ORDER BY timestamp DESC, id DESC LIMIT 5000
+    )
+  `).run();
+
+  res.json({ ok: true });
+});
+
+app.get('/api/admin/services', requireSuperUser, async (_req, res) => {
+  try {
+    const { exec } = require('child_process');
+    const { promisify } = require('util');
+    const execAsync = promisify(exec);
+
+    const { stdout } = await execAsync('pm2 jlist');
+    const processes = JSON.parse(stdout);
+
+    res.json({
+      ok: true,
+      services: processes.map(p => ({
+        name: p.name,
+        status: p.pm2_env.status,
+        cpu: p.monit.cpu,
+        memory: p.monit.memory,
+        uptime: Math.round((Date.now() - p.pm2_env.pm_uptime) / 1000),
+        restarts: p.pm2_env.restart_time,
+        pid: p.pid
+      }))
+    });
+  } catch (error) {
+    console.error('Error fetching PM2 services:', error);
+    res.status(500).json({ error: 'Failed to fetch services.' });
+  }
+});
+
+app.post('/api/admin/services/:name/restart', requireSuperUser, async (req, res) => {
+  const { name } = req.params;
+  try {
+    const { exec } = require('child_process');
+    const { promisify } = require('util');
+    const execAsync = promisify(exec);
+
+    await execAsync(`pm2 restart ${name}`);
+    res.json({ ok: true, message: `Service ${name} restarted.` });
+  } catch (error) {
+    console.error(`Error restarting ${name}:`, error);
+    res.status(500).json({ error: `Failed to restart ${name}.` });
+  }
+});
+
+app.get('/api/admin/services/:name/logs', requireSuperUser, async (req, res) => {
+  const { name } = req.params;
+  try {
+    const { exec } = require('child_process');
+    const { promisify } = require('util');
+    const execAsync = promisify(exec);
+
+    // Get last 100 lines of logs
+    const { stdout } = await execAsync(`pm2 logs ${name} --lines 100 --nostream --raw`);
+    res.json({ ok: true, logs: stdout });
+  } catch (error) {
+    console.error(`Error fetching logs for ${name}:`, error);
+    res.status(500).json({ error: `Failed to fetch logs for ${name}.` });
+  }
+});
+
+app.post('/api/admin/deploy', requireSuperUser, async (req, res) => {
+  const { flag } = req.body;
+  const allowedFlags = ['', '--fd-only', '--admin-only'];
+  
+  if (!allowedFlags.includes(flag || '')) {
+    return res.status(400).json({ error: 'Invalid deployment flag.' });
+  }
+
+  try {
+    const { exec } = require('child_process');
+    // Run in background so we don't timeout the request
+    const command = `/home/alphahs/deploy-wolf.sh ${flag || ''}`;
+    
+    recordPerformanceEvent('info', 'deploy', `Deployment started: ${command}`, { flag });
+    
+    exec(command, (error, stdout, stderr) => {
+      if (error) {
+        console.error(`Deploy error: ${error}`);
+        recordPerformanceEvent('error', 'deploy', `Deployment failed: ${command}`, { error: error.message });
+        return;
+      }
+      recordPerformanceEvent('info', 'deploy', `Deployment finished: ${command}`);
+    });
+
+    res.json({ ok: true, message: 'Deployment triggered successfully. Check logs for progress.' });
+  } catch (error) {
+    console.error('Error triggering deploy:', error);
+    res.status(500).json({ error: 'Failed to trigger deployment.' });
+  }
+});
+
+app.get('/api/admin/projects', requireSuperUser, async (_req, res) => {
+  try {
+    const projects = await Promise.all(adminProjects.map(probeProjectHealth));
+    res.json({ ok: true, projects });
+  } catch (error) {
+    console.error('Error fetching project health:', error);
+    res.status(500).json({ error: 'Failed to fetch project health.' });
+  }
+});
+
+app.get('/api/admin/events', requireSuperUser, (req, res) => {
+  const limit = Math.min(Math.max(Number(req.query?.limit || 50), 1), 200);
+  res.json({
+    ok: true,
+    events: getRecentEvents(limit)
+  });
+});
+
+app.get('/api/local-monitor', requireLocalRequest, async (_req, res) => {
+  try {
+    const [stats, monitorMeta, fleet] = await Promise.all([
+      fetchStats(),
+      getLocalMonitorMeta(),
+      Promise.resolve(latestFleetSnapshot)
+    ]);
+
+    res.json({
+      ok: true,
+      timestamp: nowIso(),
+      hostname: monitorMeta.hostname,
+      platform: monitorMeta.platform,
+      kernel: monitorMeta.kernel,
+      cpuBrand: monitorMeta.cpuBrand,
+      stats,
+      ethernet: monitorMeta.ethernet,
+      gpu: latestLocalMonitorGpu,
+      fleet
+    });
+  } catch (error) {
+    console.error('Error fetching local monitor payload:', error);
+    res.status(500).json({ error: 'Failed to fetch wallboard data.' });
+  }
+});
+
+app.get('/api/stats', requireApprovedUser, async (req, res) => {
+  try {
+    const stats = await fetchStats();
+    res.json(stats);
+  } catch (error) {
+    console.error('Error fetching stats:', error);
+    res.status(500).json({ error: 'Failed to fetch system stats' });
+  }
+});
+
+app.get('/health', (req, res) => {
+  res.json({
+    status: 'OK',
+    uptime: process.uptime(),
+    auth: {
+      googleConfigured: Boolean(GOOGLE_CLIENT_ID),
+      allowedDomain: ALLOWED_GOOGLE_DOMAIN,
+      ownerConfigured: OWNER_EMAILS.size > 0,
+      superUserConfigured: SUPER_USER_EMAILS.size > 0
+    }
+  });
+});
+
+app.use(express.static(__dirname));
+
+io.on('connection', (socket) => {
+  console.log('Approved client connected:', socket.request.session.user.email);
+  socket.emit('historicalData', historicalData);
+
+  socket.on('disconnect', () => {
+    console.log('Client disconnected:', socket.request.session.user.email);
+  });
+});
+
+setInterval(async () => {
+  try {
+    const stats = await fetchStats();
+    historicalData.push(stats);
+
+    if (historicalData.length > 100) {
+      historicalData.shift();
+    }
+
+    io.emit('statsUpdate', stats);
+
+    if (stats.cpu.usage > 80) {
+      recordCooldownEvent('system:cpu-high', 'warn', 'system', `High CPU usage: ${stats.cpu.usage}%`, {
+        cpuUsage: stats.cpu.usage
+      });
+    }
+
+    if (stats.memory.usage > 90) {
+      recordCooldownEvent('system:memory-high', 'warn', 'system', `High memory usage: ${stats.memory.usage}%`, {
+        memoryUsage: stats.memory.usage,
+        memoryUsedBytes: stats.memory.used,
+        memoryAvailableBytes: stats.memory.free
+      });
+    }
+
+    if (stats.disk && stats.disk.usage > 90) {
+      recordCooldownEvent('system:disk-high', 'warn', 'system', `High disk usage: ${stats.disk.usage}%`, {
+        diskUsage: stats.disk.usage
+      });
+    }
+  } catch (error) {
+    console.error('Error in stats update:', error);
+    recordCooldownEvent('system:stats-loop-failed', 'error', 'system', 'Stats update loop failed', {
+      error: String(error?.message || error)
+    }, 60000);
+  }
+}, 5000);
+
+setInterval(() => {
+  collectContainerStats().catch((error) => {
+    recordCooldownEvent('docker:collect-failed', 'warn', 'docker', 'Container stats collection failed', {
+      error: String(error?.message || error)
+    }, 60000);
+  });
+}, 30000);
+
+collectContainerStats().catch(() => {});
+refreshFleetStatus().catch(() => {});
+refreshLocalMonitorCaches().catch(() => {});
+setInterval(() => {
+  refreshFleetStatus().catch((error) => {
+    recordCooldownEvent('fleet:refresh-failed', 'warn', 'fleet', 'Fleet status refresh failed', {
+      error: String(error?.message || error)
+    }, 60000);
+  });
+}, 30000);
+setInterval(() => {
+  refreshLocalMonitorCaches().catch(() => {});
+}, 30000);
+
+async function fetchStats() {
+  const [cpu, mem, disk, network, uptime, sessionCount, userStatusCounts] = await Promise.all([
+    si.currentLoad(),
+    si.mem(),
+    si.fsSize(),
+    si.networkStats(),
+    si.time(),
+    countActiveSessions(),
+    Promise.resolve(countUsersByStatusStatement.get() || {})
+  ]);
+  const loadAverage = os.loadavg();
+  const processMemory = process.memoryUsage();
+  const eventLoopLagMs = Number(eventLoopMonitor.mean || 0) / 1e6;
+  const memoryAvailable = Math.max(Number(mem.available || mem.free || 0), 0);
+  const memoryUsed = Math.max(mem.total - memoryAvailable, 0);
+  eventLoopMonitor.reset();
+
+  const snapshot = {
+    timestamp: nowIso(),
+    cpu: {
+      usage: Math.round(cpu.currentLoad),
+      cores: cpu.cpus.length
+    },
+    memory: {
+      total: mem.total,
+      used: memoryUsed,
+      free: memoryAvailable,
+      usage: Math.round((memoryUsed / mem.total) * 100),
+      cached: mem.cached,
+      buffers: mem.buffers
+    },
+    disk: disk.length > 0 ? {
+      total: disk[0].size,
+      used: disk[0].used,
+      available: disk[0].available,
+      usage: Math.round((disk[0].used / disk[0].size) * 100)
+    } : null,
+    network: network.length > 0 ? {
+      rx: network[0].rx_bytes,
+      tx: network[0].tx_bytes
+    } : null,
+    load: {
+      '1min': Math.round(loadAverage[0] * 100) / 100,
+      '5min': Math.round(loadAverage[1] * 100) / 100,
+      '15min': Math.round(loadAverage[2] * 100) / 100
+    },
+    uptime: uptime.uptime,
+    process: {
+      rss: processMemory.rss,
+      heapUsed: processMemory.heapUsed,
+      heapTotal: processMemory.heapTotal,
+      eventLoopLagMs: Math.round(eventLoopLagMs * 100) / 100
+    },
+    app: {
+      socketClients: io.of('/').sockets.size,
+      approvedUsers: Number(userStatusCounts.approved_users || 0),
+      pendingUsers: Number(userStatusCounts.pending_users || 0),
+      deniedUsers: Number(userStatusCounts.denied_users || 0),
+      activeSessions: sessionCount
+    }
+  };
+
+  latestAdminSnapshot = snapshot;
+  persistSnapshot(snapshot);
+
+  return snapshot;
+}
+
+async function fetchServerSpecs() {
+  const [cpu, osInfo, mem, fsSize, system, dockerInfo, dockerContainers, networkInterfaces] = await Promise.all([
+    si.cpu(),
+    si.osInfo(),
+    si.mem(),
+    si.fsSize(),
+    si.system(),
+    safeMetric(() => si.dockerInfo()),
+    safeMetric(() => si.dockerContainers(true)),
+    safeMetric(() => si.networkInterfaces())
+  ]);
+
+  return {
+    hostname: os.hostname(),
+    platform: `${osInfo.distro || os.platform()} ${osInfo.release || ''}`.trim(),
+    kernel: osInfo.kernel || '',
+    arch: os.arch(),
+    cpu: {
+      manufacturer: cpu.manufacturer || '',
+      brand: cpu.brand || '',
+      cores: cpu.cores || os.cpus().length,
+      physicalCores: cpu.physicalCores || null,
+      speedGHz: cpu.speed || null
+    },
+    memory: {
+      total: mem.total,
+      free: mem.free
+    },
+    system: {
+      manufacturer: system.manufacturer || '',
+      model: system.model || ''
+    },
+    disks: Array.isArray(fsSize)
+      ? fsSize.map((entry) => ({
+          fs: entry.fs,
+          type: entry.type,
+          size: entry.size,
+          used: entry.used,
+          use: entry.use
+        }))
+      : [],
+    docker: {
+      info: dockerInfo || null,
+      containers: Array.isArray(dockerContainers)
+        ? dockerContainers.slice(0, 20).map((container) => ({
+            id: container.id,
+            name: container.name,
+            image: container.image,
+            state: container.state,
+            status: container.status,
+            cpuPercent: container.cpuPercent,
+            memUsage: container.memUsage,
+            memPercent: container.memPercent
+          }))
+        : []
+    },
+    networkInterfaces: Array.isArray(networkInterfaces)
+      ? networkInterfaces
+          .filter((entry) => !entry.internal)
+          .slice(0, 10)
+          .map((entry) => ({
+            iface: entry.iface,
+            ip4: entry.ip4,
+            speed: entry.speed,
+            type: entry.type
+          }))
+      : []
+  };
+}
+
+async function fetchGpuStatus() {
+  const [graphics, secureBootState, pciGpuName] = await Promise.all([
+    safeMetric(() => si.graphics()),
+    safeMetric(() => runCommand('mokutil', ['--sb-state'])),
+    safeMetric(async () => {
+      const output = await runCommand('lspci', []);
+      return output
+        .split('\n')
+        .find((line) => /nvidia/i.test(line)) || null;
+    })
+  ]);
+
+  const controllers = Array.isArray(graphics?.controllers) ? graphics.controllers : [];
+  const displays = Array.isArray(graphics?.displays) ? graphics.displays : [];
+  const preferredController = controllers.find((entry) =>
+    /nvidia/i.test(`${entry.vendor || ''} ${entry.model || ''}`)
+  ) || controllers[0] || null;
+
+  try {
+    const output = await runCommand('nvidia-smi', [
+      '--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,driver_version,power.draw',
+      '--format=csv,noheader,nounits'
+    ]);
+    const firstLine = output.split('\n').find(Boolean) || '';
+    const [name, utilizationGpu, memoryUsed, memoryTotal, temperatureGpu, driverVersion, powerDraw] = firstLine
+      .split(',')
+      .map((value) => value.trim());
+
+    return {
+      available: true,
+      name: name || preferredController?.model || pciGpuName || 'NVIDIA GPU',
+      utilization: nullableNumber(utilizationGpu),
+      memoryUsedMb: nullableNumber(memoryUsed),
+      memoryTotalMb: nullableNumber(memoryTotal),
+      temperatureC: nullableNumber(temperatureGpu),
+      driverVersion: driverVersion || preferredController?.driverVersion || null,
+      powerDrawWatts: nullableNumber(powerDraw),
+      secureBootEnabled: /enabled/i.test(String(secureBootState || '')),
+      note: 'Live NVIDIA metrics'
+    };
+  } catch (error) {
+    return {
+      available: false,
+      name: preferredController?.model || pciGpuName || 'NVIDIA GPU detected',
+      utilization: null,
+      memoryUsedMb: null,
+      memoryTotalMb: null,
+      temperatureC: null,
+      driverVersion: preferredController?.driverVersion || null,
+      powerDrawWatts: null,
+      secureBootEnabled: /enabled/i.test(String(secureBootState || '')),
+      note: /key was rejected by service/i.test(String(error?.message || ''))
+        ? 'Driver blocked by Secure Boot key enrollment.'
+        : 'GPU detected, but live NVIDIA metrics are unavailable.'
+    };
+  }
+}
+
+async function fetchLocalMonitorMeta() {
+  const [cpu, osInfo, networkInterfaces] = await Promise.all([
+    si.cpu(),
+    si.osInfo(),
+    safeMetric(() => si.networkInterfaces())
+  ]);
+
+  const ethernet = (Array.isArray(networkInterfaces) ? networkInterfaces : []).find((entry) => {
+    const type = String(entry?.type || '').toLowerCase();
+    return type === 'wired' || type === 'ethernet';
+  }) || (Array.isArray(networkInterfaces) ? networkInterfaces[0] : null) || null;
+
+  return {
+    hostname: os.hostname(),
+    platform: `${osInfo.distro || os.platform()} ${osInfo.release || ''}`.trim(),
+    kernel: osInfo.kernel || '',
+    cpuBrand: cpu.brand || '',
+    ethernet: ethernet
+      ? {
+          iface: ethernet.iface,
+          ip4: ethernet.ip4,
+          speed: ethernet.speed,
+          type: ethernet.type
+        }
+      : null
+  };
+}
+
+async function refreshLocalMonitorCaches() {
+  try {
+    latestLocalMonitorMeta = await fetchLocalMonitorMeta();
+  } catch (_error) {
+    if (!latestLocalMonitorMeta) {
+      latestLocalMonitorMeta = {
+        hostname: os.hostname(),
+        platform: os.platform(),
+        kernel: '',
+        cpuBrand: '',
+        ethernet: null
+      };
+    }
+  }
+
+  fetchGpuStatus()
+    .then((gpu) => {
+      latestLocalMonitorGpu = gpu || { ...EMPTY_GPU_STATUS };
+    })
+    .catch(() => {
+      if (!latestLocalMonitorGpu) {
+        latestLocalMonitorGpu = { ...EMPTY_GPU_STATUS };
+      }
+    });
+}
+
+async function getLocalMonitorMeta() {
+  if (!latestLocalMonitorMeta) {
+    await refreshLocalMonitorCaches();
+  }
+
+  return latestLocalMonitorMeta || {
+    hostname: os.hostname(),
+    platform: os.platform(),
+    kernel: '',
+    cpuBrand: '',
+    ethernet: null
+  };
+}
+
+async function fetchFleetStatus() {
+  const knownNodes = await Promise.all(DEFAULT_FLEET_NODES.map((node) => probeFleetNode(node)));
+  const extraNodes = await discoverAdditionalWiredNodes(new Set(knownNodes.map((node) => node.ip)));
+  return {
+    known: knownNodes,
+    extra: extraNodes,
+    updatedAt: nowIso()
+  };
+}
+
+async function refreshFleetStatus() {
+  latestFleetSnapshot = await fetchFleetStatus();
+  return latestFleetSnapshot;
+}
+
+async function probeFleetNode(node) {
+  const pingResult = await pingHost(node.ip);
+  const portResults = await Promise.all((node.ports || []).map(async (port) => ({
+    port,
+    open: await probeTcpPort(node.ip, port)
+  })));
+  const openPorts = portResults.filter((entry) => entry.open).map((entry) => entry.port);
+  const online = pingResult.online || openPorts.length > 0;
+  const metrics = online
+    ? await fetchNodeMonitorMetrics({
+        ...node,
+        openPorts
+      })
+    : null;
+
+  return {
+    id: node.id,
+    name: node.name,
+    ip: node.ip,
+    role: node.role,
+    online,
+    latencyMs: pingResult.latencyMs,
+    openPorts,
+    metrics,
+    primaryService: describePrimaryService(openPorts),
+    note: online
+      ? (pingResult.online ? `Ping ${pingResult.latencyMs ?? '--'} ms` : 'Responding on service port only')
+      : 'Offline or not answering monitored probes'
+  };
+}
+
+async function discoverAdditionalWiredNodes(knownIps) {
+  const localIps = new Set(['192.168.4.1', '192.168.4.129', '192.168.4.130']);
+  const neighborsRaw = await safeMetric(() => runCommand('ip', ['neigh', 'show', 'dev', 'enp2s0']));
+  if (!neighborsRaw) {
+    return [];
+  }
+
+  const ips = neighborsRaw
+    .split('\n')
+    .map((line) => line.trim().split(/\s+/)[0])
+    .filter((ip) => ip && !localIps.has(ip) && !knownIps.has(ip));
+
+  const uniqueIps = Array.from(new Set(ips)).slice(0, 12);
+  const discovered = await Promise.all(uniqueIps.map(async (ip) => {
+    const pingResult = await pingHost(ip);
+    const commonPorts = [22, 80, 443, 445, 3389, 11434];
+    const portResults = await Promise.all(commonPorts.map(async (port) => ({
+      port,
+      open: await probeTcpPort(ip, port)
+    })));
+    const openPorts = portResults.filter((entry) => entry.open).map((entry) => entry.port);
+    const online = pingResult.online || openPorts.length > 0;
+
+    if (!online) {
+      return null;
+    }
+
+    return {
+      ip,
+      online,
+      latencyMs: pingResult.latencyMs,
+      openPorts,
+      primaryService: describePrimaryService(openPorts)
+    };
+  }));
+
+  return discovered.filter(Boolean);
+}
+
+async function pingHost(ip) {
+  try {
+    const output = await runCommand('ping', ['-c', '1', '-W', '1', ip]);
+    const match = output.match(/time=([\d.]+)\s*ms/i);
+    return {
+      online: true,
+      latencyMs: match ? Math.round(Number.parseFloat(match[1]) * 100) / 100 : null
+    };
+  } catch (_error) {
+    return {
+      online: false,
+      latencyMs: null
+    };
+  }
+}
+
+async function probeTcpPort(ip, port) {
+  try {
+    await runCommand('nc', ['-z', '-w', '1', ip, String(port)]);
+    return true;
+  } catch (_error) {
+    return false;
+  }
+}
+
+function describePrimaryService(openPorts) {
+  if (openPorts.includes(11434)) return 'Ollama';
+  if (openPorts.includes(22)) return 'SSH';
+  if (openPorts.includes(3389)) return 'RDP';
+  if (openPorts.includes(445)) return 'SMB';
+  if (openPorts.includes(443)) return 'HTTPS';
+  if (openPorts.includes(80)) return 'HTTP';
+  return openPorts.length ? `Ports ${openPorts.join(', ')}` : 'No probed ports open';
+}
+
+async function fetchNodeMonitorMetrics(node) {
+  if (!node?.sshUser || !node?.ip || !node?.openPorts?.includes(22)) {
+    return null;
+  }
+
+  try {
+    const output = node.osType === 'windows'
+      ? await runWindowsNodeMetrics(node)
+      : await runLinuxNodeMetrics(node);
+    return parseNodeMetricsOutput(output);
+  } catch (error) {
+    console.warn(`Fleet metrics failed for ${node.name || node.ip}:`, error?.message || error, error?.stderr || '');
+    return null;
+  }
+}
+
+async function runLinuxNodeMetrics(node) {
+  const script = [
+    'read _ u1 n1 s1 i1 w1 irq1 si1 st1 _ < /proc/stat',
+    't1=$((u1+n1+s1+i1+w1+irq1+si1+st1))',
+    'id1=$((i1+w1))',
+    'sleep 0.2',
+    'read _ u2 n2 s2 i2 w2 irq2 si2 st2 _ < /proc/stat',
+    't2=$((u2+n2+s2+i2+w2+irq2+si2+st2))',
+    'id2=$((i2+w2))',
+    'dt=$((t2-t1))',
+    'di=$((id2-id1))',
+    'cpu=0',
+    'if [ "$dt" -gt 0 ]; then cpu=$(((100*(dt-di))/dt)); fi',
+    "mt=$(awk '/MemTotal:/ {print $2*1024}' /proc/meminfo)",
+    "ma=$(awk '/MemAvailable:/ {print $2*1024}' /proc/meminfo)",
+    'mu=$((mt-ma))',
+    'mp=0',
+    'if [ "$mt" -gt 0 ]; then mp=$(((100*mu)/mt)); fi',
+    "read dtot duse dpct <<EOF2\n$(df -B1 / | awk 'NR==2 {gsub(/%/, \"\", $5); print $2, $3, $5}')\nEOF2",
+    "up=$(cut -d. -f1 /proc/uptime)",
+    "iface=$(ip route show default | awk '/default/ {print $5; exit}')",
+    "if [ -z \"$iface\" ]; then iface=$(ls /sys/class/net | grep -v '^lo$' | head -n1); fi",
+    'rx=0',
+    'tx=0',
+    'speed=0',
+    'if [ -n "$iface" ]; then',
+    '  rx=$(cat /sys/class/net/$iface/statistics/rx_bytes 2>/dev/null || echo 0)',
+    '  tx=$(cat /sys/class/net/$iface/statistics/tx_bytes 2>/dev/null || echo 0)',
+    '  speed=$(cat /sys/class/net/$iface/speed 2>/dev/null || echo 0)',
+    'fi',
+    'printf "cpu_pct=%s\nmem_total=%s\nmem_used=%s\nmem_pct=%s\ndisk_total=%s\ndisk_used=%s\ndisk_pct=%s\nuptime_s=%s\niface=%s\nrx=%s\ntx=%s\nspeed=%s\n" "$cpu" "$mt" "$mu" "$mp" "$dtot" "$duse" "$dpct" "$up" "$iface" "$rx" "$tx" "$speed"'
+  ].join('\n');
+  const encoded = Buffer.from(script).toString('base64');
+
+  return runCommand('ssh', [
+    '-F', '/dev/null',
+    '-i', FLEET_SSH_KEY_PATH,
+    '-o', 'BatchMode=yes',
+    '-o', 'IdentitiesOnly=yes',
+    '-o', 'StrictHostKeyChecking=no',
+    '-o', 'UserKnownHostsFile=/dev/null',
+    '-o', 'ConnectTimeout=4',
+    `${node.sshUser}@${node.ip}`,
+    `bash -lc "$(printf '%s' '${encoded}' | base64 -d)"`
+  ], 6000);
+}
+
+async function runWindowsNodeMetrics(node) {
+  const command = [
+    '$cpu = [int][math]::Round((Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average)',
+    '$os = Get-CimInstance Win32_OperatingSystem',
+    '$memTotal = [int64]$os.TotalVisibleMemorySize * 1024',
+    '$memFree = [int64]$os.FreePhysicalMemory * 1024',
+    '$memUsed = $memTotal - $memFree',
+    '$memPct = if ($memTotal -gt 0) { [int][math]::Round(($memUsed / $memTotal) * 100) } else { 0 }',
+    "$disk = Get-CimInstance Win32_LogicalDisk -Filter \"DeviceID='C:'\"",
+    '$diskTotal = if ($disk) { [int64]$disk.Size } else { 0 }',
+    '$diskFree = if ($disk) { [int64]$disk.FreeSpace } else { 0 }',
+    '$diskUsed = $diskTotal - $diskFree',
+    '$diskPct = if ($diskTotal -gt 0) { [int][math]::Round(($diskUsed / $diskTotal) * 100) } else { 0 }',
+    '$uptime = [int][math]::Floor(((Get-Date) - $os.LastBootUpTime).TotalSeconds)',
+    "$route = Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' | Sort-Object RouteMetric | Select-Object -First 1",
+    '$iface = if ($route) { $route.InterfaceAlias } else { "" }',
+    '$rx = 0; $tx = 0; $speed = 0',
+    'if ($iface) {',
+    '  $stats = Get-NetAdapterStatistics -Name $iface -ErrorAction SilentlyContinue',
+    '  if ($stats) { $rx = [int64]$stats.ReceivedBytes; $tx = [int64]$stats.SentBytes }',
+    '  $adapter = Get-NetAdapter -Name $iface -ErrorAction SilentlyContinue',
+    '  if ($adapter -and $adapter.LinkSpeed) {',
+    '    $speedString = [string]$adapter.LinkSpeed',
+    '    if ($speedString -match "^(\\d+)") { $speed = [int64]$Matches[1] }',
+    '  }',
+    '}',
+    'Write-Output "cpu_pct=$cpu"',
+    'Write-Output "mem_total=$memTotal"',
+    'Write-Output "mem_used=$memUsed"',
+    'Write-Output "mem_pct=$memPct"',
+    'Write-Output "disk_total=$diskTotal"',
+    'Write-Output "disk_used=$diskUsed"',
+    'Write-Output "disk_pct=$diskPct"',
+    'Write-Output "uptime_s=$uptime"',
+    'Write-Output "iface=$iface"',
+    'Write-Output "rx=$rx"',
+    'Write-Output "tx=$tx"',
+    'Write-Output "speed=$speed"'
+  ].join('; ');
+  const encoded = Buffer.from(command, 'utf16le').toString('base64');
+
+  return runCommand('ssh', [
+    '-F', '/dev/null',
+    '-i', FLEET_SSH_KEY_PATH,
+    '-o', 'BatchMode=yes',
+    '-o', 'IdentitiesOnly=yes',
+    '-o', 'StrictHostKeyChecking=no',
+    '-o', 'UserKnownHostsFile=/dev/null',
+    '-o', 'ConnectTimeout=4',
+    `${node.sshUser}@${node.ip}`,
+    `powershell -NoProfile -EncodedCommand ${encoded}`
+  ], 6000);
+}
+
+function parseNodeMetricsOutput(output) {
+  const values = Object.fromEntries(
+    String(output || '')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const separator = line.indexOf('=');
+        return separator === -1
+          ? [line, '']
+          : [line.slice(0, separator), line.slice(separator + 1)];
+      })
+  );
+
+  if (!Object.keys(values).length) {
+    return null;
+  }
+
+  return {
+    cpuUsage: nullableNumber(values.cpu_pct),
+    memoryTotal: nullableNumber(values.mem_total),
+    memoryUsed: nullableNumber(values.mem_used),
+    memoryUsage: nullableNumber(values.mem_pct),
+    diskTotal: nullableNumber(values.disk_total),
+    diskUsed: nullableNumber(values.disk_used),
+    diskUsage: nullableNumber(values.disk_pct),
+    uptimeSeconds: nullableNumber(values.uptime_s),
+    iface: values.iface || '',
+    rxBytes: nullableNumber(values.rx),
+    txBytes: nullableNumber(values.tx),
+    linkSpeedMbps: nullableNumber(values.speed)
+  };
+}
+
+function persistSnapshot(snapshot) {
+  upsertSnapshotStatement.run({
+    timestamp: snapshot.timestamp,
+    cpu_usage: snapshot.cpu.usage,
+    cpu_cores: snapshot.cpu.cores,
+    memory_total: snapshot.memory.total,
+    memory_used: snapshot.memory.used,
+    memory_usage: snapshot.memory.usage,
+    disk_total: snapshot.disk?.total || null,
+    disk_used: snapshot.disk?.used || null,
+    disk_usage: snapshot.disk?.usage || null,
+    network_rx: snapshot.network?.rx || null,
+    network_tx: snapshot.network?.tx || null,
+    load_1min: snapshot.load['1min'],
+    load_5min: snapshot.load['5min'],
+    load_15min: snapshot.load['15min'],
+    uptime_seconds: snapshot.uptime,
+    process_rss_bytes: snapshot.process.rss,
+    process_heap_used_bytes: snapshot.process.heapUsed,
+    process_heap_total_bytes: snapshot.process.heapTotal,
+    event_loop_lag_ms: snapshot.process.eventLoopLagMs,
+    socket_clients: snapshot.app.socketClients,
+    approved_users: snapshot.app.approvedUsers,
+    pending_users: snapshot.app.pendingUsers,
+    denied_users: snapshot.app.deniedUsers,
+    active_sessions: snapshot.app.activeSessions
+  });
+
+  db.prepare(`
+    DELETE FROM performance_snapshots
+    WHERE timestamp NOT IN (
+      SELECT timestamp FROM performance_snapshots ORDER BY timestamp DESC LIMIT 2880
+    )
+  `).run();
+}
+
+function getPerformanceSnapshots(windowMinutes) {
+  const since = minutesAgoIso(windowMinutes);
+  return db.prepare(`
+    SELECT
+      timestamp,
+      cpu_usage,
+      cpu_cores,
+      memory_total,
+      memory_used,
+      memory_usage,
+      disk_total,
+      disk_used,
+      disk_usage,
+      network_rx,
+      network_tx,
+      load_1min,
+      load_5min,
+      load_15min,
+      uptime_seconds,
+      process_rss_bytes,
+      process_heap_used_bytes,
+      process_heap_total_bytes,
+      event_loop_lag_ms,
+      socket_clients,
+      approved_users,
+      pending_users,
+      denied_users,
+      active_sessions
+    FROM performance_snapshots
+    WHERE timestamp >= ?
+    ORDER BY timestamp ASC
+  `).all(since);
+}
+
+function getRequestMetrics(windowMinutes) {
+  const since = minutesAgoIso(windowMinutes);
+  return db.prepare(`
+    SELECT
+      bucket_minute,
+      SUM(request_count) AS request_count,
+      SUM(error_count) AS error_count,
+      SUM(slow_count) AS slow_count,
+      ROUND(SUM(total_duration_ms) / NULLIF(SUM(request_count), 0), 2) AS avg_duration_ms,
+      MAX(max_duration_ms) AS max_duration_ms
+    FROM request_metrics
+    WHERE bucket_minute >= ?
+    GROUP BY bucket_minute
+    ORDER BY bucket_minute ASC
+  `).all(since);
+}
+
+function getTopRouteMetrics(windowMinutes) {
+  const since = minutesAgoIso(windowMinutes);
+  return db.prepare(`
+    SELECT
+      method,
+      route_key,
+      SUM(request_count) AS request_count,
+      SUM(error_count) AS error_count,
+      SUM(slow_count) AS slow_count,
+      ROUND(SUM(total_duration_ms) / NULLIF(SUM(request_count), 0), 2) AS avg_duration_ms,
+      MAX(max_duration_ms) AS max_duration_ms
+    FROM request_metrics
+    WHERE bucket_minute >= ?
+    GROUP BY method, route_key
+    ORDER BY avg_duration_ms DESC, request_count DESC
+    LIMIT 15
+  `).all(since);
+}
+
+function getRequestSummary(windowMinutes) {
+  const since = minutesAgoIso(windowMinutes);
+  return db.prepare(`
+    SELECT
+      SUM(request_count) AS total_requests,
+      SUM(error_count) AS total_errors,
+      SUM(slow_count) AS total_slow,
+      ROUND(SUM(total_duration_ms) / NULLIF(SUM(request_count), 0), 2) AS avg_duration_ms,
+      MAX(max_duration_ms) AS peak_duration_ms
+    FROM request_metrics
+    WHERE bucket_minute >= ?
+  `).get(since) || {};
+}
+
+function getContainerMetrics(windowMinutes) {
+  const since = minutesAgoIso(windowMinutes);
+  return db.prepare(`
+    SELECT
+      bucket_minute,
+      COUNT(*) AS container_count,
+      ROUND(SUM(cpu_percent), 2) AS cpu_percent,
+      ROUND(AVG(mem_percent), 2) AS avg_mem_percent,
+      SUM(mem_usage_bytes) AS total_mem_usage_bytes
+    FROM container_snapshots
+    WHERE bucket_minute >= ?
+    GROUP BY bucket_minute
+    ORDER BY bucket_minute ASC
+  `).all(since);
+}
+
+function getLatestContainerSnapshots() {
+  const latestBucket = db.prepare(`
+    SELECT bucket_minute
+    FROM container_snapshots
+    ORDER BY bucket_minute DESC
+    LIMIT 1
+  `).get();
+
+  if (!latestBucket?.bucket_minute) {
+    return [];
+  }
+
+  return db.prepare(`
+    SELECT
+      container_name,
+      container_id,
+      image,
+      status,
+      cpu_percent,
+      mem_usage_bytes,
+      mem_limit_bytes,
+      mem_percent,
+      net_rx_bytes,
+      net_tx_bytes,
+      pids,
+      updated_at
+    FROM container_snapshots
+    WHERE bucket_minute = ?
+    ORDER BY cpu_percent DESC, mem_usage_bytes DESC, container_name ASC
+    LIMIT 12
+  `).all(latestBucket.bucket_minute);
+}
+
+function getContainerSummary(windowMinutes) {
+  const since = minutesAgoIso(windowMinutes);
+  return db.prepare(`
+    SELECT
+      COUNT(DISTINCT container_name) AS tracked_containers,
+      ROUND(AVG(cpu_percent), 2) AS avg_cpu_percent,
+      ROUND(MAX(cpu_percent), 2) AS peak_cpu_percent,
+      ROUND(AVG(mem_percent), 2) AS avg_mem_percent,
+      MAX(mem_usage_bytes) AS peak_mem_usage_bytes
+    FROM container_snapshots
+    WHERE bucket_minute >= ?
+  `).get(since) || {};
+}
+
+function getClientPerformanceTrend(windowMinutes) {
+  const since = minutesAgoIso(windowMinutes);
+  return db.prepare(`
+    SELECT
+      bucket_minute,
+      COUNT(*) AS sample_count,
+      ROUND(AVG(load_event_ms), 2) AS avg_load_event_ms,
+      ROUND(AVG(lcp_ms), 2) AS avg_lcp_ms,
+      ROUND(AVG(inp_ms), 2) AS avg_inp_ms,
+      ROUND(AVG(cls_score), 4) AS avg_cls_score
+    FROM client_performance
+    WHERE bucket_minute >= ?
+    GROUP BY bucket_minute
+    ORDER BY bucket_minute ASC
+  `).all(since);
+}
+
+function getClientPerformanceByPage(windowMinutes) {
+  const since = minutesAgoIso(windowMinutes);
+  return db.prepare(`
+    SELECT
+      page_path,
+      COUNT(*) AS sample_count,
+      ROUND(AVG(load_event_ms), 2) AS avg_load_event_ms,
+      ROUND(AVG(lcp_ms), 2) AS avg_lcp_ms,
+      ROUND(AVG(inp_ms), 2) AS avg_inp_ms,
+      ROUND(AVG(cls_score), 4) AS avg_cls_score
+    FROM client_performance
+    WHERE bucket_minute >= ?
+    GROUP BY page_path
+    ORDER BY avg_load_event_ms DESC, sample_count DESC
+    LIMIT 12
+  `).all(since);
+}
+
+function getClientPerformanceSummary(windowMinutes) {
+  const since = minutesAgoIso(windowMinutes);
+  return db.prepare(`
+    SELECT
+      COUNT(*) AS sample_count,
+      ROUND(AVG(load_event_ms), 2) AS avg_load_event_ms,
+      ROUND(AVG(lcp_ms), 2) AS avg_lcp_ms,
+      ROUND(AVG(inp_ms), 2) AS avg_inp_ms,
+      ROUND(AVG(cls_score), 4) AS avg_cls_score
+    FROM client_performance
+    WHERE bucket_minute >= ?
+  `).get(since) || {};
+}
+
+function getRecentClientPerformance(limit = 15) {
+  return db.prepare(`
+    SELECT
+      timestamp,
+      page_path,
+      user_email,
+      navigation_type,
+      load_event_ms,
+      lcp_ms,
+      inp_ms,
+      cls_score
+    FROM client_performance
+    ORDER BY timestamp DESC, id DESC
+    LIMIT ?
+  `).all(limit);
+}
+
+function getRecentEvents(limit = 50) {
+  return db.prepare(`
+    SELECT id, timestamp, level, scope, message, details_json
+    FROM performance_events
+    ORDER BY timestamp DESC, id DESC
+    LIMIT ?
+  `).all(limit).map((entry) => ({
+    ...entry,
+    details: entry.details_json ? safeJsonParse(entry.details_json) : null
+  }));
+}
+
+function recordPerformanceEvent(level, scope, message, details = null) {
+  insertPerformanceEventStatement.run({
+    timestamp: nowIso(),
+    level,
+    scope,
+    message,
+    details_json: details ? JSON.stringify(details) : null
+  });
+
+  db.prepare(`
+    DELETE FROM performance_events
+    WHERE id NOT IN (
+      SELECT id FROM performance_events ORDER BY timestamp DESC, id DESC LIMIT 1000
+    )
+  `).run();
+}
+
+function recordCooldownEvent(key, level, scope, message, details = null, cooldownMs = 5 * 60 * 1000) {
+  const now = Date.now();
+  const lastSeenAt = eventCooldowns.get(key) || 0;
+
+  if (now - lastSeenAt < cooldownMs) {
+    return;
+  }
+
+  eventCooldowns.set(key, now);
+  recordPerformanceEvent(level, scope, message, details);
+}
+
+async function probeProjectHealth(project) {
+  const started = Date.now();
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const response = await fetch(project.healthUrl, {
+      signal: controller.signal,
+      redirect: 'follow'
+    });
+    clearTimeout(timer);
+    return {
+      ...project,
+      status: response.ok ? 'healthy' : 'degraded',
+      statusCode: response.status,
+      latencyMs: Date.now() - started
+    };
+  } catch (error) {
+    return {
+      ...project,
+      status: 'offline',
+      statusCode: null,
+      latencyMs: Date.now() - started,
+      error: String(error?.message || error)
+    };
+  }
+}
+
+function parseProjectRegistry(rawJson) {
+  if (!rawJson) {
+    return DEFAULT_PROJECTS;
+  }
+
+  try {
+    const parsed = JSON.parse(rawJson);
+    if (!Array.isArray(parsed)) {
+      return DEFAULT_PROJECTS;
+    }
+    return parsed
+      .map((project) => ({
+        id: String(project.id || ''),
+        name: String(project.name || ''),
+        description: String(project.description || ''),
+        kind: String(project.kind || 'project'),
+        appUrl: String(project.appUrl || ''),
+        healthUrl: String(project.healthUrl || ''),
+        notes: String(project.notes || '')
+      }))
+      .filter((project) => project.id && project.name && project.appUrl && project.healthUrl);
+  } catch (error) {
+    console.error('Failed to parse ADMIN_PROJECTS_JSON:', error);
+    return DEFAULT_PROJECTS;
+  }
+}
+
+function normalizeRouteKey(routePath) {
+  return String(routePath || '/')
+    .replace(/\/+/g, '/')
+    .replace(/\/\d+\b/g, '/:id')
+    .replace(/\/[0-9a-f]{8,}\b/gi, '/:id')
+    .replace(/\/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, '/:email');
+}
+
+function nowMinuteIso() {
+  const date = new Date();
+  date.setSeconds(0, 0);
+  return date.toISOString();
+}
+
+function minutesAgoIso(minutes) {
+  return new Date(Date.now() - minutes * 60 * 1000).toISOString();
+}
+
+function safeJsonParse(value) {
+  try {
+    return JSON.parse(value);
+  } catch (_error) {
+    return null;
+  }
+}
+
+async function safeMetric(loader) {
+  try {
+    return await loader();
+  } catch (_error) {
+    return null;
+  }
+}
+
+function isLocalRequest(req) {
+  const candidates = [
+    req.ip,
+    req.socket?.remoteAddress,
+    req.connection?.remoteAddress
+  ].filter(Boolean);
+
+  return candidates.some((value) => {
+    const ip = String(value).trim();
+    return (
+      ip === '127.0.0.1' ||
+      ip === '::1' ||
+      ip === '::ffff:127.0.0.1' ||
+      LOCAL_MONITOR_ALLOWED_IPS.has(ip)
+    );
+  });
+}
+
+function requireLocalRequest(req, res, next) {
+  if (!isLocalRequest(req)) {
+    return res.status(403).json({ error: 'This endpoint is only available from the local machine.' });
+  }
+
+  next();
+}
+
+async function collectContainerStats() {
+  const stats = await loadDockerStats();
+  if (!stats.length) {
+    return [];
+  }
+
+  const bucketMinute = nowMinuteIso();
+  const timestamp = nowIso();
+
+  for (const container of stats) {
+    upsertContainerSnapshotStatement.run({
+      bucket_minute: bucketMinute,
+      container_name: container.name,
+      container_id: container.id,
+      image: container.image,
+      status: container.status,
+      cpu_percent: container.cpuPercent,
+      mem_usage_bytes: container.memUsageBytes,
+      mem_limit_bytes: container.memLimitBytes,
+      mem_percent: container.memPercent,
+      net_rx_bytes: container.netRxBytes,
+      net_tx_bytes: container.netTxBytes,
+      pids: container.pids,
+      updated_at: timestamp
+    });
+  }
+
+  db.prepare(`
+    DELETE FROM container_snapshots
+    WHERE bucket_minute NOT IN (
+      SELECT bucket_minute FROM container_snapshots ORDER BY bucket_minute DESC LIMIT 2880
+    )
+  `).run();
+
+  return stats;
+}
+
+async function loadDockerStats() {
+  try {
+    const [statsOutput, psOutput] = await Promise.all([
+      runCommand('docker', ['stats', '--no-stream', '--format', '{{ json . }}']),
+      runCommand('docker', ['ps', '--format', '{{ json . }}'])
+    ]);
+    const psById = new Map();
+
+    for (const line of psOutput.split('\n').filter(Boolean)) {
+      const parsed = safeJsonParse(line);
+      if (parsed?.ID) {
+        psById.set(parsed.ID, parsed);
+      }
+    }
+
+    return statsOutput
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => parseDockerStatsLine(line, psById))
+      .filter(Boolean);
+  } catch (_error) {
+    return [];
+  }
+}
+
+function parseDockerStatsLine(line, psById) {
+  const parsed = safeJsonParse(line);
+  if (!parsed?.ID || !parsed?.Name) {
+    return null;
+  }
+
+  const psEntry = psById.get(parsed.ID) || {};
+  const [memUsageBytes, memLimitBytes] = String(parsed.MemUsage || '').split('/').map((value) => parseByteValue(value));
+  const [netRxBytes, netTxBytes] = String(parsed.NetIO || '').split('/').map((value) => parseByteValue(value));
+
+  return {
+    id: parsed.ID,
+    name: parsed.Name,
+    image: psEntry.Image || '',
+    status: psEntry.Status || 'running',
+    cpuPercent: parsePercentValue(parsed.CPUPerc),
+    memUsageBytes,
+    memLimitBytes,
+    memPercent: parsePercentValue(parsed.MemPerc),
+    netRxBytes,
+    netTxBytes,
+    pids: nullableInteger(parsed.PIDs)
+  };
+}
+
+function runCommand(command, args, timeout = 10000) {
+  return new Promise((resolve, reject) => {
+    execFile(command, args, { timeout, maxBuffer: 1024 * 1024 * 4 }, (error, stdout, stderr) => {
+      if (error) {
+        if (stderr) {
+          error.stderr = String(stderr);
+        }
+        reject(error);
+        return;
+      }
+      resolve(stdout.trim());
+    });
+  });
+}
+
+function parsePercentValue(value) {
+  const numeric = Number.parseFloat(String(value || '').replace('%', '').trim());
+  return Number.isFinite(numeric) ? numeric : 0;
+}
+
+function parseByteValue(value) {
+  const trimmed = String(value || '').trim();
+  if (!trimmed || trimmed === '0B') {
+    return 0;
+  }
+
+  const match = trimmed.match(/^([\d.]+)\s*([A-Za-z]+)$/);
+  if (!match) {
+    return 0;
+  }
+
+  const numeric = Number.parseFloat(match[1]);
+  const unit = match[2];
+  const units = {
+    B: 1,
+    kB: 1000,
+    KB: 1000,
+    MB: 1000 ** 2,
+    GB: 1000 ** 3,
+    TB: 1000 ** 4,
+    KiB: 1024,
+    MiB: 1024 ** 2,
+    GiB: 1024 ** 3,
+    TiB: 1024 ** 4
+  };
+
+  return Number.isFinite(numeric) && units[unit]
+    ? Math.round(numeric * units[unit])
+    : 0;
+}
+
+function nullableNumber(value) {
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? numeric : null;
+}
+
+function nullableInteger(value) {
+  const numeric = Number.parseInt(value, 10);
+  return Number.isFinite(numeric) ? numeric : null;
+}
+
+function nullableText(value, maxLength = 255) {
+  const text = String(value || '').trim();
+  return text ? text.slice(0, maxLength) : null;
+}
+
+async function countActiveSessions() {
+  if (!sessionStore || typeof sessionStore.length !== 'function') {
+    return 0;
+  }
+
+  return new Promise((resolve) => {
+    sessionStore.length((error, count) => {
+      if (error) {
+        resolve(0);
+        return;
+      }
+      resolve(Number(count || 0));
+    });
+  });
+}
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
+function normalizeEmail(email) {
+  return String(email || '').trim().toLowerCase();
+}
+
+function getUserByEmail(email) {
+  return getUserByEmailStatement.get(normalizeEmail(email));
+}
+
+function toSessionUser(user) {
+  const email = normalizeEmail(user.email);
+  return {
+    email,
+    givenName: user.given_name || '',
+    familyName: user.family_name || '',
+    fullName: user.full_name || user.email,
+    phone: user.phone || '',
+    picture: user.picture || '',
+    role: user.role,
+    status: user.status,
+    isSuperUser: SUPER_USER_EMAILS.has(email),
+    requestedWorkspace: user.requested_workspace,
+    requestNotes: user.request_notes || '',
+    requestedAt: user.requested_at,
+    approvedAt: user.approved_at
+  };
+}
+
+function upsertGoogleUser(payload) {
+  const timestamp = nowIso();
+  const email = normalizeEmail(payload.email);
+  const existingUser = getUserByEmail(email);
+  const isOwner = OWNER_EMAILS.has(email);
+
+  if (!existingUser) {
+    insertUserStatement.run({
+      email,
+      google_sub: payload.sub || null,
+      given_name: payload.given_name || '',
+      family_name: payload.family_name || '',
+      full_name: payload.name || `${payload.given_name || ''} ${payload.family_name || ''}`.trim() || email,
+      phone: null,
+      picture: payload.picture || '',
+      role: isOwner ? 'owner' : 'member',
+      status: isOwner ? 'approved' : 'pending',
+      requested_workspace: DEFAULT_WORKSPACE_NAME,
+      request_notes: null,
+      created_at: timestamp,
+      updated_at: timestamp,
+      requested_at: null,
+      approved_at: isOwner ? timestamp : null,
+      approved_by: isOwner ? email : null,
+      last_login_at: timestamp
+    });
+
+    return getUserByEmail(email);
+  }
+
+  updateUserFromGoogleStatement.run({
+    email,
+    google_sub: payload.sub || existingUser.google_sub,
+    given_name: payload.given_name || existingUser.given_name || '',
+    family_name: payload.family_name || existingUser.family_name || '',
+    full_name: payload.name || existingUser.full_name || email,
+    picture: payload.picture || existingUser.picture || '',
+    updated_at: timestamp,
+    last_login_at: timestamp
+  });
+
+  if (isOwner) {
+    promoteOwnerStatement.run({
+      email,
+      approved_at: timestamp,
+      approved_by: email,
+      updated_at: timestamp
+    });
+  }
+
+  return getUserByEmail(email);
+}
+
+function requireSignedIn(req, res, next) {
+  if (!req.session.user) {
+    return res.status(401).json({ error: 'Sign in is required.' });
+  }
+
+  next();
+}
+
+function requireApprovedUser(req, res, next) {
+  if (!req.session.user) {
+    return res.status(401).json({ error: 'Sign in is required.' });
+  }
+
+  if (req.session.user.status !== 'approved') {
+    return res.status(403).json({ error: 'Access has not been approved yet.' });
+  }
+
+  next();
+}
+
+function requireOwner(req, res, next) {
+  if (!req.session.user) {
+    return res.status(401).json({ error: 'Sign in is required.' });
+  }
+
+  if (req.session.user.status !== 'approved') {
+    return res.status(403).json({ error: 'Access has not been approved yet.' });
+  }
+
+  if (!['owner', 'admin'].includes(req.session.user.role)) {
+    return res.status(403).json({ error: 'Owner access is required.' });
+  }
+
+  next();
+}
+
+function requireSuperUser(req, res, next) {
+  if (!req.session.user) {
+    return res.status(401).json({ error: 'Sign in is required.' });
+  }
+
+  if (!req.session.user.isSuperUser) {
+    return res.status(403).json({ error: 'Super-user access is required.' });
+  }
+
+  next();
+}
+
+server.listen(PORT, () => {
+  console.log(`WOLF Server Dashboard running at http://localhost:${PORT}`);
+  console.log(`Google auth configured: ${Boolean(GOOGLE_CLIENT_ID)}`);
+  console.log(`Allowed Google domain: ${ALLOWED_GOOGLE_DOMAIN}`);
+  console.log(`Owner emails configured: ${OWNER_EMAILS.size}`);
+  console.log(`Super-user emails configured: ${SUPER_USER_EMAILS.size}`);
+});

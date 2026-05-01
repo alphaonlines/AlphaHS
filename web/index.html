@@ -1,0 +1,2031 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WOLF Server Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/socket.io-client@4.7.4/dist/socket.io.min.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer onload="window.googleScriptLoaded && window.googleScriptLoaded()"></script>
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+
+    :root {
+      --bg-color: #f0f2f5;
+      --card-bg: #ffffff;
+      --text-color: #343a40;
+      --secondary-text-color: #6c757d;
+      --border-color: #d7dde6;
+      --primary-color: #0f6cbd;
+      --accent-color: #174a7c;
+      --success-color: #28a745;
+      --warning-color: #ffc107;
+      --danger-color: #dc3545;
+      --info-color: #d8ecff;
+      --info-border: #9cc9f2;
+      --shadow-color: rgba(15, 50, 90, 0.08);
+      --transition-speed: 0.3s ease;
+    }
+
+    [data-theme="dark"] {
+      --bg-color: #17202d;
+      --card-bg: #1f2937;
+      --text-color: #ecf2f8;
+      --secondary-text-color: #b6c2d0;
+      --border-color: #334155;
+      --primary-color: #7cc2ff;
+      --accent-color: #c6def7;
+      --shadow-color: rgba(0, 0, 0, 0.35);
+      --info-color: rgba(124, 194, 255, 0.14);
+      --info-border: rgba(124, 194, 255, 0.42);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      margin: 0;
+      padding: 16px;
+      line-height: 1.6;
+      transition: background-color var(--transition-speed), color var(--transition-speed);
+      min-height: 100vh;
+    }
+
+    button,
+    input,
+    textarea {
+      font: inherit;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    .container {
+      max-width: 1300px;
+      margin: 0 auto;
+    }
+
+    body.auth-view .container {
+      max-width: 860px;
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    body.auth-view .topbar {
+      gap: 12px;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      color: var(--primary-color);
+      font-size: clamp(1.8rem, 3vw, 2.5rem);
+      letter-spacing: 0.04em;
+    }
+
+    .brand p {
+      margin: 6px 0 0;
+      color: var(--secondary-text-color);
+    }
+
+    .topbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .pill {
+      border: 1px solid var(--border-color);
+      background: var(--card-bg);
+      color: var(--text-color);
+      border-radius: 999px;
+      padding: 8px 14px;
+      box-shadow: 0 4px 15px var(--shadow-color);
+      font-size: 0.92rem;
+    }
+
+    .theme-toggle,
+    .button-primary,
+    .button-secondary,
+    .button-danger {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 18px;
+      transition: transform 0.2s ease-out, opacity var(--transition-speed), background-color var(--transition-speed);
+    }
+
+    .theme-toggle,
+    .button-primary {
+      background: var(--primary-color);
+      color: #ffffff;
+    }
+
+    .button-secondary {
+      background: transparent;
+      border: 1px solid var(--border-color);
+      color: var(--text-color);
+    }
+
+    .button-danger {
+      background: var(--danger-color);
+      color: #ffffff;
+    }
+
+    .theme-toggle:hover,
+    .button-primary:hover,
+    .button-secondary:hover,
+    .button-danger:hover {
+      transform: translateY(-2px);
+    }
+
+    .hero,
+    .card,
+    .owner-request-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      box-shadow: 0 8px 30px var(--shadow-color);
+    }
+
+    .hero {
+      padding: 20px;
+      margin-bottom: 18px;
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    body.auth-view .hero {
+      grid-template-columns: 1fr;
+      padding: 18px 20px;
+      margin-bottom: 14px;
+    }
+
+    .hero h2 {
+      margin: 0 0 10px;
+      color: var(--primary-color);
+      font-size: 1.45rem;
+    }
+
+    .hero p,
+    .hero li {
+      color: var(--secondary-text-color);
+    }
+
+    .hero ul {
+      margin: 12px 0 0;
+      padding-left: 18px;
+    }
+
+    .info-box {
+      background: var(--info-color);
+      border: 1px solid var(--info-border);
+      border-radius: 14px;
+      padding: 18px;
+    }
+
+    .stack {
+      display: grid;
+      gap: 18px;
+    }
+
+    body.auth-view .stack {
+      gap: 14px;
+    }
+
+    .card {
+      padding: 24px;
+    }
+
+    body.auth-view .card {
+      padding: 20px;
+    }
+
+    .card h3 {
+      margin-top: 0;
+      margin-bottom: 8px;
+      color: var(--primary-color);
+      font-size: 1.25rem;
+    }
+
+    .subtle {
+      color: var(--secondary-text-color);
+    }
+
+    .flash,
+    .alerts {
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 18px;
+      font-weight: 600;
+    }
+
+    .flash.info {
+      background: var(--info-color);
+      border: 1px solid var(--info-border);
+      color: var(--text-color);
+    }
+
+    .flash.error,
+    .alerts {
+      background: rgba(220, 53, 69, 0.14);
+      border: 1px solid rgba(220, 53, 69, 0.35);
+      color: var(--text-color);
+    }
+
+    .identity-grid,
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 18px;
+    }
+
+    .field {
+      display: grid;
+      gap: 6px;
+    }
+
+    .field label {
+      font-size: 0.92rem;
+      color: var(--secondary-text-color);
+      font-weight: 600;
+    }
+
+    .field input,
+    .field textarea {
+      border: 1px solid var(--border-color);
+      background: var(--card-bg);
+      color: var(--text-color);
+      border-radius: 10px;
+      padding: 12px 14px;
+      width: 100%;
+    }
+
+    .field textarea {
+      min-height: 110px;
+      resize: vertical;
+    }
+
+    .field.readonly input {
+      background: rgba(127, 127, 127, 0.08);
+    }
+
+    .form-actions,
+    .owner-request-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      margin-top: 18px;
+    }
+
+    .user-summary {
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      margin-top: 16px;
+    }
+
+    .avatar {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: rgba(15, 108, 189, 0.14);
+      border: 1px solid var(--border-color);
+      object-fit: cover;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+
+    .status-approved {
+      background: rgba(40, 167, 69, 0.14);
+      color: var(--success-color);
+    }
+
+    .status-pending {
+      background: rgba(255, 193, 7, 0.18);
+      color: #8a6d00;
+    }
+
+    .dashboard-shell {
+      margin-top: 28px;
+    }
+
+    body.auth-view .dashboard-shell,
+    body.auth-view .admin-shell {
+      margin-top: 18px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 25px;
+    }
+
+    .metric {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 12px;
+      font-size: 1.05em;
+    }
+
+    .metric span:first-child {
+      color: var(--secondary-text-color);
+    }
+
+    .metric-value {
+      font-weight: 700;
+      font-size: 1.3em;
+      color: var(--text-color);
+    }
+
+    .chart-container {
+      position: relative;
+      height: 180px;
+      margin-top: 20px;
+      background-color: rgba(15, 108, 189, 0.05);
+      border-radius: 10px;
+      padding: 10px;
+    }
+
+    [data-theme="dark"] .chart-container {
+      background-color: rgba(124, 194, 255, 0.08);
+    }
+
+    .owner-list {
+      display: grid;
+      gap: 16px;
+      margin-top: 18px;
+    }
+
+    .owner-request-card {
+      padding: 18px;
+    }
+
+    .owner-request-card header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .owner-request-card h4 {
+      margin: 0;
+      color: var(--primary-color);
+    }
+
+    .owner-meta {
+      display: grid;
+      gap: 4px;
+      color: var(--secondary-text-color);
+      font-size: 0.92rem;
+    }
+
+    .admin-shell {
+      margin-top: 28px;
+      display: grid;
+      gap: 24px;
+    }
+
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 14px;
+    }
+
+    .section-header h3,
+    .section-header h4 {
+      margin: 0;
+    }
+
+    .mini-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 14px;
+    }
+
+    .stat-tile {
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      padding: 16px;
+      background: rgba(15, 108, 189, 0.05);
+    }
+
+    [data-theme="dark"] .stat-tile {
+      background: rgba(124, 194, 255, 0.08);
+    }
+
+    .stat-tile strong {
+      display: block;
+      font-size: 1.55rem;
+      margin-top: 8px;
+    }
+
+    .project-list,
+    .event-list {
+      display: grid;
+      gap: 12px;
+    }
+
+    .project-card,
+    .event-item {
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      padding: 16px;
+      background: rgba(255, 255, 255, 0.5);
+    }
+
+    [data-theme="dark"] .project-card,
+    [data-theme="dark"] .event-item {
+      background: rgba(15, 23, 42, 0.28);
+    }
+
+    .project-card header,
+    .event-item header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+
+    .project-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .status-healthy {
+      background: rgba(40, 167, 69, 0.14);
+      color: var(--success-color);
+    }
+
+    .status-degraded {
+      background: rgba(255, 193, 7, 0.18);
+      color: #8a6d00;
+    }
+
+    .status-offline {
+      background: rgba(220, 53, 69, 0.14);
+      color: var(--danger-color);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 620px;
+    }
+
+    th,
+    td {
+      text-align: left;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border-color);
+      font-size: 0.94rem;
+    }
+
+    th {
+      color: var(--secondary-text-color);
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      background: rgba(15, 108, 189, 0.05);
+    }
+
+    .spec-list {
+      display: grid;
+      gap: 8px;
+      color: var(--secondary-text-color);
+    }
+
+    .route-tag {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+      background: rgba(15, 108, 189, 0.08);
+      padding: 4px 8px;
+      border-radius: 999px;
+      color: var(--text-color);
+    }
+
+    .muted-link {
+      color: var(--primary-color);
+      text-decoration: none;
+    }
+
+    .muted-link:hover {
+      text-decoration: underline;
+    }
+
+    .footer-note {
+      text-align: center;
+      margin-top: 28px;
+      font-size: 0.85rem;
+      color: var(--secondary-text-color);
+    }
+
+    @media (max-width: 900px) {
+      .hero {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 768px) {
+      body {
+        padding: 14px;
+      }
+
+      .topbar {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .topbar-actions {
+        justify-content: flex-start;
+      }
+
+      .identity-grid,
+      .form-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .grid {
+        grid-template-columns: 1fr;
+        gap: 20px;
+      }
+
+      body.auth-view {
+        padding: 12px;
+      }
+    }
+  </style>
+</head>
+<body data-theme="light">
+  <div class="container">
+    <header class="topbar">
+      <div class="brand">
+        <h1>WOLF Server Dashboard</h1>
+        <p>Secure access for the WOLF dashboard and admin workspace.</p>
+      </div>
+
+      <div class="topbar-actions">
+        <div id="session-pill" class="pill">Not signed in</div>
+        <button id="sign-out-button" class="button-secondary" hidden>Sign out</button>
+        <button id="theme-toggle" class="theme-toggle" onclick="toggleTheme()">Switch to Dark Mode</button>
+      </div>
+    </header>
+
+    <div id="flash" class="flash info" hidden></div>
+
+    <section class="stack">
+      <div id="signin-card" class="card" hidden>
+        <h3>Sign In With Google</h3>
+        <p class="subtle">
+          Use your company Google account to continue.
+        </p>
+        <div id="google-button" style="margin-top: 18px;"></div>
+      </div>
+
+      <form id="request-card" class="card" hidden>
+        <h3>Request Dashboard Access</h3>
+        <p class="subtle">
+          Your name and email come from Google sign-in. Add your phone number so the owner has the right contact details on file.
+        </p>
+
+        <div class="user-summary">
+          <img id="request-avatar" class="avatar" alt="Profile picture" hidden>
+          <div>
+            <div id="request-name" style="font-weight: 700;"></div>
+            <div id="request-email" class="subtle"></div>
+          </div>
+        </div>
+
+        <div class="identity-grid">
+          <div class="field readonly">
+            <label for="first-name">First name</label>
+            <input id="first-name" type="text" readonly>
+          </div>
+          <div class="field readonly">
+            <label for="last-name">Last name</label>
+            <input id="last-name" type="text" readonly>
+          </div>
+          <div class="field readonly">
+            <label for="email-address">Email</label>
+            <input id="email-address" type="email" readonly>
+          </div>
+          <div class="field">
+            <label for="phone-number">Phone number</label>
+            <input id="phone-number" type="tel" placeholder="(555) 555-5555" required>
+          </div>
+        </div>
+
+        <div class="field" style="margin-top: 14px;">
+          <label for="request-notes">Optional note for the owner</label>
+          <textarea id="request-notes" placeholder="Example: store location, team, or reason you need dashboard access."></textarea>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="button-primary">Submit access request</button>
+          <span class="subtle">Requests go to the owner approval queue before the dashboard unlocks.</span>
+        </div>
+      </form>
+
+      <div id="pending-card" class="card" hidden>
+        <h3>Access Request Pending</h3>
+        <p class="subtle">
+          Your request has been recorded and is waiting for owner approval. Once approved, refresh this page and the dashboard will open automatically.
+        </p>
+        <div id="pending-summary" class="info-box" style="margin-top: 18px;"></div>
+      </div>
+
+      <div id="owner-card" class="card" hidden>
+        <h3>Owner Review Queue</h3>
+        <p class="subtle">
+          Approve pending requests to unlock the dashboard for team members. Owners and admins can manage access from here.
+        </p>
+        <div id="owner-list" class="owner-list"></div>
+      </div>
+    </section>
+
+    <section id="admin-shell" class="admin-shell" hidden>
+      <div class="card">
+        <div class="section-header">
+          <div>
+            <h3>Super User Command Center</h3>
+            <p class="subtle">Private super-user view for server health, project status, request analytics, and bottleneck tracking.</p>
+          </div>
+          <div id="admin-last-refresh" class="pill">Waiting for data</div>
+        </div>
+
+        <div class="mini-grid">
+          <div class="stat-tile">
+            <span class="subtle">Requests / hour</span>
+            <strong id="requests-hour">--</strong>
+          </div>
+          <div class="stat-tile">
+            <span class="subtle">Avg response</span>
+            <strong id="avg-response">-- ms</strong>
+          </div>
+          <div class="stat-tile">
+            <span class="subtle">Slow requests</span>
+            <strong id="slow-requests">--</strong>
+          </div>
+          <div class="stat-tile">
+            <span class="subtle">Active sessions</span>
+            <strong id="active-sessions">--</strong>
+          </div>
+          <div class="stat-tile">
+            <span class="subtle">Socket clients</span>
+            <strong id="socket-clients">--</strong>
+          </div>
+          <div class="stat-tile">
+            <span class="subtle">Event-loop lag</span>
+            <strong id="event-loop-lag">-- ms</strong>
+          </div>
+          <div class="stat-tile">
+            <span class="subtle">Avg page load</span>
+            <strong id="avg-page-load">-- ms</strong>
+          </div>
+          <div class="stat-tile">
+            <span class="subtle">Avg LCP</span>
+            <strong id="avg-lcp">-- ms</strong>
+          </div>
+          <div class="stat-tile">
+            <span class="subtle">Avg INP</span>
+            <strong id="avg-inp">-- ms</strong>
+          </div>
+          <div class="stat-tile">
+            <span class="subtle">Containers tracked</span>
+            <strong id="tracked-containers">--</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <div class="section-header">
+            <div>
+              <h3>System Services</h3>
+              <p class="subtle">Active PM2 processes and service control.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Service</th>
+                  <th>Status</th>
+                  <th>CPU</th>
+                  <th>Memory</th>
+                  <th>Uptime</th>
+                  <th>Restarts</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="service-metrics-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-header">
+            <div>
+              <h3>Deployment Control</h3>
+              <p class="subtle">Quick actions for server and application updates.</p>
+            </div>
+          </div>
+          <div class="stack">
+            <div class="stat-tile">
+              <strong>Full WOLF Stack</strong>
+              <p class="subtle">Redeploys all services including building frontend and backend.</p>
+              <div class="project-actions">
+                <button class="button-primary" onclick="triggerDeploy('')">Deploy All</button>
+              </div>
+            </div>
+            <div class="mini-grid">
+              <div class="stat-tile">
+                <span>FD Dashboard</span>
+                <div class="project-actions">
+                  <button class="button-secondary" onclick="triggerDeploy('--fd-only')">Deploy FD</button>
+                </div>
+              </div>
+              <div class="stat-tile">
+                <span>Admin Portal</span>
+                <div class="project-actions">
+                  <button class="button-secondary" onclick="triggerDeploy('--admin-only')">Deploy Admin</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <div class="section-header">
+            <div>
+              <h3>Slowest Routes</h3>
+              <p class="subtle">Routes with the highest average response times in the current window.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Route</th>
+                  <th>Hits</th>
+                  <th>Errors</th>
+                  <th>Slow</th>
+                  <th>Avg ms</th>
+                  <th>Peak ms</th>
+                </tr>
+              </thead>
+              <tbody id="route-metrics-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-header">
+            <div>
+              <h3>Activity Log</h3>
+              <p class="subtle">Running event stream for warnings, errors, and slow-request detection.</p>
+            </div>
+          </div>
+          <div id="event-list" class="event-list"></div>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <h3>Container CPU</h3>
+          <p class="subtle">Combined CPU usage across running Docker workloads on this host.</p>
+          <div class="chart-container">
+            <canvas id="containerCpuChart"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Container Memory</h3>
+          <p class="subtle">Total memory footprint for the tracked containers in the active Docker runtime.</p>
+          <div class="chart-container">
+            <canvas id="containerMemoryChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <div class="section-header">
+            <div>
+              <h3>Page Experience</h3>
+              <p class="subtle">Which admin pages are feeling slow from the browser’s point of view.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Page</th>
+                  <th>Samples</th>
+                  <th>Avg load</th>
+                  <th>Avg LCP</th>
+                  <th>Avg INP</th>
+                  <th>Avg CLS</th>
+                </tr>
+              </thead>
+              <tbody id="page-metrics-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-header">
+            <div>
+              <h3>Running Containers</h3>
+              <p class="subtle">Current Docker workloads with CPU, memory, and network usage.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Container</th>
+                  <th>CPU %</th>
+                  <th>Memory</th>
+                  <th>Mem %</th>
+                  <th>PIDs</th>
+                  <th>Network</th>
+                </tr>
+              </thead>
+              <tbody id="container-metrics-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="dashboard-shell" class="dashboard-shell" hidden>
+      <div id="alerts" class="alerts" hidden></div>
+
+      <div class="grid">
+        <div class="card">
+          <h3>CPU Usage</h3>
+          <div class="metric">
+            <span>Current:</span>
+            <span id="cpu-usage" class="metric-value">--%</span>
+          </div>
+          <div class="metric">
+            <span>Cores:</span>
+            <span id="cpu-cores">--</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Memory Usage</h3>
+          <div class="metric">
+            <span>Used:</span>
+            <span id="mem-used" class="metric-value">-- GB</span>
+          </div>
+          <div class="metric">
+            <span>Total:</span>
+            <span id="mem-total">-- GB</span>
+          </div>
+          <div class="metric">
+            <span>Usage:</span>
+            <span id="mem-usage">--%</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Disk Usage</h3>
+          <div class="metric">
+            <span>Used:</span>
+            <span id="disk-used" class="metric-value">-- GB</span>
+          </div>
+          <div class="metric">
+            <span>Total:</span>
+            <span id="disk-total">-- GB</span>
+          </div>
+          <div class="metric">
+            <span>Usage:</span>
+            <span id="disk-usage">--%</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>System Load</h3>
+          <div class="metric">
+            <span>1 min:</span>
+            <span id="load-1min" class="metric-value">--</span>
+          </div>
+          <div class="metric">
+            <span>5 min:</span>
+            <span id="load-5min">--</span>
+          </div>
+          <div class="metric">
+            <span>15 min:</span>
+            <span id="load-15min">--</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Network I/O</h3>
+          <div class="metric">
+            <span>RX:</span>
+            <span id="network-rx" class="metric-value">-- MB</span>
+          </div>
+          <div class="metric">
+            <span>TX:</span>
+            <span id="network-tx">-- MB</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>System Info</h3>
+          <div class="metric">
+            <span>Uptime:</span>
+            <span id="uptime" class="metric-value">--</span>
+          </div>
+          <div class="metric">
+            <span>Last Update:</span>
+            <span id="last-update">--</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="footer-note">Dashboard Version: 2.0 Access Queue Preview</div>
+  </div>
+
+  <script>
+    const state = {
+      session: null,
+      ownerRequests: [],
+      googleReady: false,
+      googleButtonRendered: false,
+      pagePerformanceStarted: false,
+      pagePerformanceSent: false,
+      pagePerformanceTimer: null,
+      webVitals: {
+        fcpMs: null,
+        lcpMs: null,
+        clsScore: 0,
+        inpMs: null
+      },
+      chartsInitialized: false,
+      dashboardStarted: false,
+      adminStarted: false,
+      pollTimer: null,
+      adminOverviewTimer: null,
+      adminPerformanceTimer: null,
+      socket: null,
+      isAdminRoute: window.location.pathname.startsWith('/admin'),
+      apiPrefix: window.location.pathname.startsWith('/admin') ? '/admin' : ''
+    };
+
+    const charts = {
+      cpu: null,
+      memory: null,
+      disk: null,
+      load: null,
+      requestVolume: null,
+      responseTime: null,
+      eventLoop: null,
+      processMemory: null,
+      pageLoad: null,
+      pageLcp: null,
+      containerCpu: null,
+      containerMemory: null
+    };
+
+    window.googleScriptLoaded = function () {
+      state.googleReady = true;
+      maybeRenderGoogleButton();
+    };
+
+    document.getElementById('sign-out-button').addEventListener('click', signOut);
+    document.getElementById('request-card').addEventListener('submit', submitAccessRequest);
+
+    function apiUrl(routePath) {
+      return `${state.apiPrefix}${routePath}`;
+    }
+
+    function updateThemeToggleLabel(theme) {
+      const themeToggle = document.getElementById('theme-toggle');
+      themeToggle.textContent = theme === 'dark' ? 'Switch to Daylight Mode' : 'Switch to Dark Mode';
+    }
+
+    function setTheme(theme) {
+      document.body.setAttribute('data-theme', theme);
+      updateThemeToggleLabel(theme);
+    }
+
+    function toggleTheme() {
+      const currentTheme = document.body.getAttribute('data-theme');
+      setTheme(currentTheme === 'dark' ? 'light' : 'dark');
+    }
+
+    localStorage.removeItem('theme');
+    setTheme('light');
+
+    async function fetchJson(url, options = {}) {
+      const response = await fetch(url, {
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        ...options
+      });
+
+      const contentType = response.headers.get('content-type') || '';
+      const payload = contentType.includes('application/json')
+        ? await response.json()
+        : { error: await response.text() };
+
+      if (!response.ok) {
+        throw new Error(payload.error || 'Request failed');
+      }
+
+      return payload;
+    }
+
+    async function refreshSession(showErrors = false) {
+      try {
+        const session = await fetchJson(apiUrl('/api/auth/session'));
+        state.session = session;
+        renderApp();
+      } catch (error) {
+        if (showErrors) {
+          showFlash(error.message, 'error');
+        }
+      }
+    }
+
+    async function handleGoogleCredential(response) {
+      try {
+        await fetchJson(apiUrl('/auth/google'), {
+          method: 'POST',
+          body: JSON.stringify({
+            credential: response.credential,
+            target: state.isAdminRoute ? 'admin' : 'dashboard'
+          })
+        });
+        showFlash(
+          state.isAdminRoute
+            ? 'Super-user sign-in successful.'
+            : 'Google sign-in successful. Finish your access request below.',
+          'info'
+        );
+        await refreshSession();
+      } catch (error) {
+        showFlash(error.message, 'error');
+      }
+    }
+
+    async function signOut() {
+      try {
+        await fetchJson(apiUrl('/api/logout'), { method: 'POST' });
+        stopDashboard();
+        stopAdmin();
+        state.googleButtonRendered = false;
+        showFlash('You have been signed out.', 'info');
+        await refreshSession();
+      } catch (error) {
+        showFlash(error.message, 'error');
+      }
+    }
+
+    async function submitAccessRequest(event) {
+      event.preventDefault();
+
+      try {
+        await fetchJson(apiUrl('/api/access-request'), {
+          method: 'POST',
+          body: JSON.stringify({
+            phone: document.getElementById('phone-number').value,
+            requestNotes: document.getElementById('request-notes').value
+          })
+        });
+        showFlash('Your access request is now waiting for owner approval.', 'info');
+        await refreshSession();
+      } catch (error) {
+        showFlash(error.message, 'error');
+      }
+    }
+
+    async function loadOwnerRequests() {
+      try {
+        const payload = await fetchJson(apiUrl('/api/access-requests'));
+        state.ownerRequests = payload.requests || [];
+        renderOwnerRequests();
+      } catch (error) {
+        showFlash(error.message, 'error');
+      }
+    }
+
+    async function approveRequest(email, role = 'member') {
+      try {
+        await fetchJson(apiUrl('/api/access-requests/approve'), {
+          method: 'POST',
+          body: JSON.stringify({ email, role })
+        });
+        showFlash(`Approved ${email}.`, 'info');
+        await loadOwnerRequests();
+      } catch (error) {
+        showFlash(error.message, 'error');
+      }
+    }
+
+    function renderOwnerRequests() {
+      const ownerList = document.getElementById('owner-list');
+
+      if (!state.ownerRequests.length) {
+        ownerList.innerHTML = '<div class="info-box">No access requests yet.</div>';
+        return;
+      }
+
+      ownerList.innerHTML = state.ownerRequests.map((request) => {
+        const safeEmail = escapeHtml(request.email);
+        const safeName = escapeHtml(request.full_name || request.email);
+        const safePhone = escapeHtml(request.phone || 'Not provided yet');
+        const safeRole = escapeHtml(request.role || 'member');
+        const safeStatusClass = request.status === 'approved' ? 'status-approved' : 'status-pending';
+        const safeStatusLabel = request.status === 'approved' ? 'Approved' : 'Pending review';
+        const safeNotes = escapeHtml(request.request_notes || 'No notes provided.');
+        const requestedAt = request.requested_at
+          ? new Date(request.requested_at).toLocaleString()
+          : 'Not submitted yet';
+
+        return `
+          <article class="owner-request-card">
+            <header>
+              <div>
+                <h4>${safeName}</h4>
+                <div class="owner-meta">
+                  <div><a class="muted-link" href="mailto:${safeEmail}">${safeEmail}</a></div>
+                  <div>Phone: ${safePhone}</div>
+                  <div>Requested: ${escapeHtml(requestedAt)}</div>
+                </div>
+              </div>
+              <span class="status-badge ${safeStatusClass}">${safeStatusLabel}</span>
+            </header>
+            <div class="owner-meta">
+              <div>Workspace: ${escapeHtml(request.requested_workspace || 'Furniture Distributors')}</div>
+              <div>Current role: ${safeRole}</div>
+              <div>Notes: ${safeNotes}</div>
+            </div>
+            <div class="owner-request-actions">
+              <button class="button-primary" data-action="approve-member" data-email="${safeEmail}">Approve as member</button>
+              <button class="button-secondary" data-action="approve-viewer" data-email="${safeEmail}">Approve as viewer</button>
+              <button class="button-secondary" data-action="approve-admin" data-email="${safeEmail}">Approve as admin</button>
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      ownerList.querySelectorAll('button[data-action]').forEach((button) => {
+        button.addEventListener('click', () => {
+          const email = button.dataset.email;
+          const action = button.dataset.action;
+          const role = action === 'approve-viewer'
+            ? 'viewer'
+            : action === 'approve-admin'
+              ? 'admin'
+              : 'member';
+          approveRequest(email, role);
+        });
+      });
+    }
+
+    function renderBranding() {
+      const title = document.querySelector('.brand h1');
+      const subtitle = document.querySelector('.brand p');
+      if (!title || !subtitle) return;
+      if (state.isAdminRoute) {
+        title.textContent = 'WOLF Admin Portal';
+        subtitle.textContent = 'Private super-user control center for server performance, project health, and cross-project oversight.';
+      }
+    }
+
+    function renderApp() {
+      renderBranding();
+      const session = state.session || {};
+      const user = session.user;
+      const isApproved = Boolean(user && user.status === 'approved');
+      const isOwner = Boolean(user && ['owner', 'admin'].includes(user.role));
+      const isSuperUser = Boolean(user && user.isSuperUser);
+      const canUseAdminRoute = Boolean(state.isAdminRoute && isSuperUser);
+      const allowDashboardOnCurrentRoute = state.isAdminRoute ? canUseAdminRoute : isApproved;
+      const isAuthView = !allowDashboardOnCurrentRoute && !canUseAdminRoute;
+      const needsRequestForm = Boolean(user && user.status !== 'approved' && (!user.phone || !user.requestedAt));
+      const pendingRequest = Boolean(user && user.status !== 'approved' && !needsRequestForm);
+
+      document.body.classList.toggle('auth-view', isAuthView);
+
+      document.getElementById('session-pill').textContent = user
+        ? `${user.fullName} • ${user.role} • ${user.status}`
+        : 'Not signed in';
+      document.getElementById('sign-out-button').hidden = !user;
+
+      const configMessages = [];
+      if (!session.googleConfigured) {
+        configMessages.push(
+          state.isAdminRoute
+            ? 'Google sign-in is not configured on the server right now.'
+            : 'Google sign-in is not available right now. Please try again shortly or contact the owner.'
+        );
+      }
+      if (state.isAdminRoute && !session.ownerConfigured) {
+        configMessages.push('Add at least one owner email in OWNER_EMAILS so access requests can be approved.');
+      }
+      if (state.isAdminRoute && !session.superUserConfigured) {
+        configMessages.push('Add at least one super-user email in SUPER_USER_EMAILS so the private admin portal can be used.');
+      }
+      if (state.isAdminRoute && !user) {
+        configMessages.push('Only configured super-user accounts can sign in to this admin portal.');
+      }
+      if (state.isAdminRoute && user && !isSuperUser) {
+        configMessages.push('Super-user access is required to use the WOLF Admin portal.');
+      }
+
+      document.getElementById('signin-card').hidden = Boolean(user) || !session.googleConfigured;
+      document.getElementById('request-card').hidden = state.isAdminRoute || !needsRequestForm;
+      document.getElementById('pending-card').hidden = state.isAdminRoute || !pendingRequest;
+      document.getElementById('owner-card').hidden = !isOwner || state.isAdminRoute;
+      document.getElementById('admin-shell').hidden = !canUseAdminRoute;
+      document.getElementById('dashboard-shell').hidden = !allowDashboardOnCurrentRoute;
+
+      if (user) {
+        document.getElementById('first-name').value = user.givenName || '';
+        document.getElementById('last-name').value = user.familyName || '';
+        document.getElementById('email-address').value = user.email || '';
+        document.getElementById('phone-number').value = user.phone || '';
+        document.getElementById('request-name').textContent = user.fullName || user.email;
+        document.getElementById('request-email').textContent = user.email;
+        const avatar = document.getElementById('request-avatar');
+        if (user.picture) {
+          avatar.src = user.picture;
+          avatar.hidden = false;
+        } else {
+          avatar.hidden = true;
+        }
+
+        document.getElementById('pending-summary').innerHTML = [
+          `<div><strong>Name:</strong> ${escapeHtml(user.fullName || user.email)}</div>`,
+          `<div><strong>Email:</strong> ${escapeHtml(user.email)}</div>`,
+          `<div><strong>Phone:</strong> ${escapeHtml(user.phone || 'Pending')}</div>`,
+          `<div><strong>Workspace:</strong> ${escapeHtml(user.requestedWorkspace || 'Furniture Distributors')}</div>`,
+          `<div><strong>Requested:</strong> ${escapeHtml(user.requestedAt ? new Date(user.requestedAt).toLocaleString() : 'Waiting on form submission')}</div>`
+        ].join('');
+      }
+
+      if (isApproved) {
+        startDashboard();
+      } else {
+        stopDashboard();
+      }
+
+      if (canUseAdminRoute) {
+        startAdmin();
+      } else {
+        stopAdmin();
+      }
+
+      if (isOwner) {
+        loadOwnerRequests();
+      }
+
+      state.googleButtonRendered = false;
+      maybeRenderGoogleButton();
+    }
+
+    function maybeRenderGoogleButton() {
+      if (!state.googleReady || !state.session?.googleConfigured || !state.session?.googleClientId || state.session?.user) {
+        return;
+      }
+
+      const container = document.getElementById('google-button');
+      if (!container || state.googleButtonRendered) {
+        return;
+      }
+
+      container.innerHTML = '';
+      google.accounts.id.initialize({
+        client_id: state.session.googleClientId,
+        callback: handleGoogleCredential,
+        auto_select: false,
+        ux_mode: 'popup'
+      });
+      google.accounts.id.renderButton(container, {
+        type: 'standard',
+        theme: 'outline',
+        size: 'large',
+        text: 'signin_with',
+        shape: 'pill',
+        width: 300
+      });
+      state.googleButtonRendered = true;
+    }
+
+    function createLineChart(canvasId, color, label = '', fill = false) {
+      const el = document.getElementById(canvasId);
+      if (!el) return null;
+      return new Chart(el, {
+        type: 'line',
+        data: {
+          labels: [],
+          datasets: [{
+            label,
+            data: [],
+            borderColor: color,
+            backgroundColor: fill ? `${color}33` : color,
+            fill,
+            tension: 0.25
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { display: false },
+            y: { beginAtZero: true }
+          }
+        }
+      });
+    }
+
+    function initCharts() {
+      charts.containerCpu = createLineChart('containerCpuChart', '#0891b2', 'Container CPU', true);
+      charts.containerMemory = createLineChart('containerMemoryChart', '#65a30d', 'Container memory', true);
+    }
+
+    function startDashboard() {
+      if (!state.chartsInitialized) {
+        initCharts();
+        state.chartsInitialized = true;
+      }
+      if (!state.dashboardStarted) {
+        fetchStats();
+        state.pollTimer = window.setInterval(fetchStats, 5000);
+        connectSocket();
+        state.dashboardStarted = true;
+      }
+    }
+
+    function stopDashboard() {
+      if (state.pollTimer) {
+        window.clearInterval(state.pollTimer);
+        state.pollTimer = null;
+      }
+      if (state.socket) {
+        state.socket.disconnect();
+        state.socket = null;
+      }
+      state.dashboardStarted = false;
+    }
+
+    async function triggerDeploy(flag) {
+      if (!confirm(`Are you sure you want to trigger a deployment with ${flag || 'all services'}?`)) {
+        return;
+      }
+      try {
+        const res = await fetchJson(apiUrl('/api/admin/deploy'), {
+          method: 'POST',
+          body: JSON.stringify({ flag })
+        });
+        showFlash(res.message, 'info');
+      } catch (error) {
+        showFlash(error.message, 'error');
+      }
+    }
+
+    async function fetchAdminServices() {
+      try {
+        const payload = await fetchJson(apiUrl('/api/admin/services'));
+        renderAdminServices(payload.services || []);
+      } catch (error) {
+        console.error('Error fetching services:', error);
+      }
+    }
+
+    async function restartService(name) {
+      if (!confirm(`Restart ${name}?`)) return;
+      try {
+        const res = await fetchJson(apiUrl(`/api/admin/services/${name}/restart`), { method: 'POST' });
+        showFlash(res.message, 'info');
+        fetchAdminServices();
+      } catch (error) {
+        showFlash(error.message, 'error');
+      }
+    }
+
+    async function viewServiceLogs(name) {
+      try {
+        const res = await fetchJson(apiUrl(`/api/admin/services/${name}/logs`));
+        alert(`Last 100 lines for ${name}:\n\n${res.logs}`);
+      } catch (error) {
+        showFlash(error.message, 'error');
+      }
+    }
+
+    function renderAdminServices(services) {
+      const body = document.getElementById('service-metrics-body');
+      body.innerHTML = services.map(s => `
+        <tr>
+          <td><span class="route-tag">${escapeHtml(s.name)}</span></td>
+          <td><span class="status-badge ${s.status === 'online' ? 'status-approved' : 'status-offline'}">${escapeHtml(s.status)}</span></td>
+          <td>${s.cpu}%</td>
+          <td>${formatMegabytes(s.memory)}</td>
+          <td>${formatDuration(s.uptime)}</td>
+          <td>${s.restarts}</td>
+          <td>
+            <div class="project-actions">
+              <button class="button-primary" onclick="restartService('${escapeHtml(s.name)}')">Restart</button>
+              <button class="button-secondary" onclick="viewServiceLogs('${escapeHtml(s.name)}')">Logs</button>
+            </div>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function startAdmin() {
+      if (!state.adminStarted) {
+        fetchAdminOverview();
+        fetchAdminPerformance();
+        fetchAdminServices();
+        state.adminOverviewTimer = window.setInterval(fetchAdminOverview, 30000);
+        state.adminPerformanceTimer = window.setInterval(fetchAdminPerformance, 60000);
+        state.adminServicesTimer = window.setInterval(fetchAdminServices, 10000);
+        startPagePerformanceTracking();
+        state.adminStarted = true;
+      }
+    }
+
+    function stopAdmin() {
+      if (state.adminOverviewTimer) {
+        window.clearInterval(state.adminOverviewTimer);
+        state.adminOverviewTimer = null;
+      }
+      if (state.adminPerformanceTimer) {
+        window.clearInterval(state.adminPerformanceTimer);
+        state.adminPerformanceTimer = null;
+      }
+      if (state.adminServicesTimer) {
+        window.clearInterval(state.adminServicesTimer);
+        state.adminServicesTimer = null;
+      }
+      state.adminStarted = false;
+    }
+
+    function connectSocket() {
+      if (state.socket) {
+        return;
+      }
+
+      state.socket = io(window.location.origin, {
+        path: `${state.apiPrefix || '/admin'}/socket.io`,
+        transports: ['websocket', 'polling']
+      });
+
+      state.socket.on('connect', hideAlerts);
+      state.socket.on('connect_error', () => {
+        showAlert('Real-time updates will start after your dashboard access is approved.');
+      });
+      state.socket.on('historicalData', (data) => {
+        if (!Array.isArray(data)) return;
+        data.forEach(syncCharts);
+        if (data.length > 0) {
+          updateDashboard(data[data.length - 1]);
+        }
+      });
+      state.socket.on('statsUpdate', updateDashboard);
+    }
+
+    async function fetchStats() {
+      try {
+        const stats = await fetchJson(apiUrl('/api/stats'));
+        hideAlerts();
+        updateDashboard(stats);
+      } catch (error) {
+        if (error.message.includes('approved') || error.message.includes('Sign in')) {
+          await refreshSession();
+          return;
+        }
+        showAlert(error.message);
+      }
+    }
+
+    async function fetchAdminOverview() {
+      try {
+        const overview = await fetchJson(apiUrl('/api/admin/overview'));
+        renderAdminOverview(overview);
+      } catch (error) {
+        showFlash(error.message, 'error');
+      }
+    }
+
+    async function fetchAdminPerformance() {
+      try {
+        const payload = await fetchJson(apiUrl('/api/admin/performance?minutes=180'));
+        renderPerformance(payload);
+      } catch (error) {
+        showFlash(error.message, 'error');
+      }
+    }
+
+    function updateDashboard(stats) {
+      if (!stats) return;
+      console.log('Updating dashboard with stats:', stats);
+      try {
+        const cpuUsageEl = document.getElementById('cpu-usage');
+        if (cpuUsageEl) cpuUsageEl.textContent = `${stats.cpu?.usage || 0}%`;
+        
+        const cpuCoresEl = document.getElementById('cpu-cores');
+        if (cpuCoresEl) cpuCoresEl.textContent = stats.cpu?.cores || '--';
+
+        const memUsedEl = document.getElementById('mem-used');
+        if (memUsedEl) memUsedEl.textContent = formatGigabytes(stats.memory?.used || 0);
+
+        const memTotalEl = document.getElementById('mem-total');
+        if (memTotalEl) memTotalEl.textContent = formatGigabytes(stats.memory?.total || 0);
+
+        const memUsageEl = document.getElementById('mem-usage');
+        if (memUsageEl) memUsageEl.textContent = `${stats.memory?.usage || 0}%`;
+
+        if (stats.disk) {
+          const diskUsedEl = document.getElementById('disk-used');
+          if (diskUsedEl) diskUsedEl.textContent = formatGigabytes(stats.disk.used);
+          
+          const diskTotalEl = document.getElementById('disk-total');
+          if (diskTotalEl) diskTotalEl.textContent = formatGigabytes(stats.disk.total);
+          
+          const diskUsageEl = document.getElementById('disk-usage');
+          if (diskUsageEl) diskUsageEl.textContent = `${stats.disk.usage}%`;
+        }
+
+        const load1El = document.getElementById('load-1min');
+        if (load1El) load1El.textContent = stats.load?.['1min'] || '--';
+        
+        const load5El = document.getElementById('load-5min');
+        if (load5El) load5El.textContent = stats.load?.['5min'] || '--';
+        
+        const load15El = document.getElementById('load-15min');
+        if (load15El) load15El.textContent = stats.load?.['15min'] || '--';
+
+        if (stats.network) {
+          const rxEl = document.getElementById('network-rx');
+          if (rxEl) rxEl.textContent = formatMegabytes(stats.network.rx);
+          
+          const txEl = document.getElementById('network-tx');
+          if (txEl) txEl.textContent = formatMegabytes(stats.network.tx);
+        }
+
+        const uptimeEl = document.getElementById('uptime');
+        if (uptimeEl) uptimeEl.textContent = formatDuration(stats.uptime || 0);
+        
+        const lastUpdateEl = document.getElementById('last-update');
+        if (lastUpdateEl) lastUpdateEl.textContent = new Date(stats.timestamp).toLocaleTimeString();
+
+        if (cpuUsageEl) updateStatus('cpu-usage', stats.cpu?.usage || 0, 80, 90);
+        if (memUsageEl) updateStatus('mem-usage', stats.memory?.usage || 0, 80, 90);
+        if (stats.disk) updateStatus('disk-usage', stats.disk.usage, 80, 90);
+
+        syncCharts(stats);
+      } catch (err) {
+        console.error('Error in updateDashboard:', err);
+      }
+    }
+
+    function syncCharts(stats) {
+      if (!state.chartsInitialized || !stats) return;
+    }
+
+    function renderAdminOverview(payload) {
+      if (!payload) return;
+      console.log('Rendering admin overview:', payload);
+      try {
+        const stats = payload.stats || {};
+        const summary = payload.requestSummary || {};
+        const containerSummary = payload.containerSummary || {};
+        const pageSummary = payload.pageSummary || {};
+        const specs = payload.specs || {};
+        const events = payload.recentEvents || [];
+
+        const lastRefreshEl = document.getElementById('admin-last-refresh');
+        if (lastRefreshEl) lastRefreshEl.textContent = `Updated ${new Date(payload.now || Date.now()).toLocaleTimeString()}`;
+        
+        const reqHourEl = document.getElementById('requests-hour');
+        if (reqHourEl) reqHourEl.textContent = Number(summary.total_requests || 0).toLocaleString();
+        
+        const avgRespEl = document.getElementById('avg-response');
+        if (avgRespEl) avgRespEl.textContent = `${Math.round(Number(summary.avg_duration_ms || 0))} ms`;
+        
+        const slowReqEl = document.getElementById('slow-requests');
+        if (slowReqEl) slowReqEl.textContent = Number(summary.total_slow || 0).toLocaleString();
+        
+        const sessionsEl = document.getElementById('active-sessions');
+        if (sessionsEl) sessionsEl.textContent = Number(stats.app?.activeSessions || 0).toLocaleString();
+        
+        const socketEl = document.getElementById('socket-clients');
+        if (socketEl) socketEl.textContent = Number(stats.app?.socketClients || 0).toLocaleString();
+        
+        const lagEl = document.getElementById('event-loop-lag');
+        if (lagEl) lagEl.textContent = `${Number(stats.process?.eventLoopLagMs || 0).toFixed(1)} ms`;
+        
+        const avgLoadEl = document.getElementById('avg-page-load');
+        if (avgLoadEl) avgLoadEl.textContent = pageSummary.sample_count
+          ? `${Math.round(Number(pageSummary.avg_load_event_ms || 0))} ms`
+          : '-- ms';
+        
+        const avgLcpEl = document.getElementById('avg-lcp');
+        if (avgLcpEl) avgLcpEl.textContent = pageSummary.sample_count
+          ? `${Math.round(Number(pageSummary.avg_lcp_ms || 0))} ms`
+          : '-- ms';
+        
+        const avgInpEl = document.getElementById('avg-inp');
+        if (avgInpEl) avgInpEl.textContent = pageSummary.sample_count
+          ? `${Math.round(Number(pageSummary.avg_inp_ms || 0))} ms`
+          : '-- ms';
+        
+        const trackedEl = document.getElementById('tracked-containers');
+        if (trackedEl) trackedEl.textContent = Number(containerSummary.tracked_containers || 0).toLocaleString();
+
+        renderEvents(events);
+      } catch (err) {
+        console.error('Error in renderAdminOverview:', err);
+      }
+    }
+
+    function renderProjects(projects) {
+      const container = document.getElementById('project-list');
+      if (!projects.length) {
+        container.innerHTML = '<div class="info-box">No projects are registered yet.</div>';
+        return;
+      }
+
+      container.innerHTML = projects.map((project) => {
+        const statusClass = project.status === 'healthy'
+          ? 'status-healthy'
+          : project.status === 'degraded'
+            ? 'status-degraded'
+            : 'status-offline';
+        return `
+          <article class="project-card">
+            <header>
+              <div>
+                <strong>${escapeHtml(project.name)}</strong>
+                <div class="subtle">${escapeHtml(project.description || '')}</div>
+              </div>
+              <span class="status-badge ${statusClass}">${escapeHtml(project.status || 'unknown')}</span>
+            </header>
+            <div class="owner-meta">
+              <div>Latency: ${escapeHtml(String(project.latencyMs || '--'))} ms</div>
+              <div>Health URL: ${escapeHtml(project.healthUrl || '')}</div>
+              <div>Notes: ${escapeHtml(project.notes || 'None')}</div>
+            </div>
+            <div class="project-actions">
+              <a class="button-primary muted-link" href="${escapeHtml(project.appUrl)}" target="_blank" rel="noreferrer">Open project</a>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function renderPerformance(payload) {
+      const containerMetrics = payload.containerMetrics || [];
+      const latestContainers = payload.latestContainers || [];
+      const routeMetrics = payload.routeMetrics || [];
+      const pageMetrics = payload.pageMetrics || [];
+
+      renderSeriesChart(charts.containerCpu, containerMetrics, 'bucket_minute', 'cpu_percent');
+      renderSeriesChart(charts.containerMemory, containerMetrics, 'bucket_minute', 'total_mem_usage_bytes', (value) => Number(value || 0) / 1024 / 1024);
+
+      document.getElementById('route-metrics-body').innerHTML = routeMetrics.length
+        ? routeMetrics.map((route) => `
+            <tr>
+              <td><span class="route-tag">${escapeHtml(`${route.method} ${route.route_key}`)}</span></td>
+              <td>${escapeHtml(Number(route.request_count || 0).toLocaleString())}</td>
+              <td>${escapeHtml(Number(route.error_count || 0).toLocaleString())}</td>
+              <td>${escapeHtml(Number(route.slow_count || 0).toLocaleString())}</td>
+              <td>${escapeHtml(String(route.avg_duration_ms || 0))}</td>
+              <td>${escapeHtml(String(Math.round(Number(route.max_duration_ms || 0))))}</td>
+            </tr>
+          `).join('')
+        : '<tr><td colspan="6">No performance data collected yet.</td></tr>';
+
+      document.getElementById('page-metrics-body').innerHTML = pageMetrics.length
+        ? pageMetrics.map((page) => `
+            <tr>
+              <td><span class="route-tag">${escapeHtml(page.page_path)}</span></td>
+              <td>${escapeHtml(Number(page.sample_count || 0).toLocaleString())}</td>
+              <td>${escapeHtml(`${Math.round(Number(page.avg_load_event_ms || 0))} ms`)}</td>
+              <td>${escapeHtml(`${Math.round(Number(page.avg_lcp_ms || 0))} ms`)}</td>
+              <td>${escapeHtml(`${Math.round(Number(page.avg_inp_ms || 0))} ms`)}</td>
+              <td>${escapeHtml(String(Number(page.avg_cls_score || 0).toFixed(3)))}</td>
+            </tr>
+          `).join('')
+        : '<tr><td colspan="6">No page performance beacons captured yet.</td></tr>';
+
+      document.getElementById('container-metrics-body').innerHTML = latestContainers.length
+        ? latestContainers.map((container) => `
+            <tr>
+              <td><span class="route-tag">${escapeHtml(container.container_name || '')}</span></td>
+              <td>${escapeHtml(String(Number(container.cpu_percent || 0).toFixed(2)))}</td>
+              <td>${escapeHtml(formatBytes(container.mem_usage_bytes || 0))}</td>
+              <td>${escapeHtml(`${Number(container.mem_percent || 0).toFixed(2)}%`)}</td>
+              <td>${escapeHtml(String(container.pids || 0))}</td>
+              <td>${escapeHtml(`${formatBytes(container.net_rx_bytes || 0)} / ${formatBytes(container.net_tx_bytes || 0)}`)}</td>
+            </tr>
+          `).join('')
+        : '<tr><td colspan="6">No container metrics captured yet.</td></tr>';
+    }
+
+    function renderEvents(events) {
+      const container = document.getElementById('event-list');
+      if (!events.length) {
+        container.innerHTML = '<div class="info-box">No recent performance events yet.</div>';
+        return;
+      }
+
+      container.innerHTML = events.map((event) => `
+        <article class="event-item">
+          <header>
+            <strong>${escapeHtml(event.message)}</strong>
+            <span class="status-badge ${event.level === 'error' ? 'status-offline' : event.level === 'warn' ? 'status-degraded' : 'status-approved'}">${escapeHtml(event.level)}</span>
+          </header>
+          <div class="owner-meta">
+            <div>Scope: ${escapeHtml(event.scope)}</div>
+            <div>When: ${escapeHtml(new Date(event.timestamp).toLocaleString())}</div>
+            <div>${escapeHtml(event.details ? JSON.stringify(event.details) : 'No extra details')}</div>
+          </div>
+        </article>
+      `).join('');
+    }
+
+    function renderSeriesChart(chart, rows, labelKey, valueKey, transform = (value) => Number(value || 0)) {
+      if (!chart) return;
+      chart.data.labels = rows.map((row) => {
+        const value = row[labelKey];
+        return value ? new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+      });
+      chart.data.datasets[0].data = rows.map((row) => transform(row[valueKey]));
+      chart.update();
+    }
+
+    function pushChartPoint(chart, value) {
+      if (!chart) return;
+      chart.data.labels.push(chart.data.labels.length + 1);
+      chart.data.datasets[0].data.push(value);
+      if (chart.data.labels.length > 20) {
+        chart.data.labels.shift();
+        chart.data.datasets[0].data.shift();
+      }
+      chart.update();
+    }
+
+    function updateStatus(elementId, value, warningThreshold, dangerThreshold) {
+      const element = document.getElementById(elementId);
+      element.className = 'metric-value';
+      if (value >= dangerThreshold) {
+        element.classList.add('status-badge', 'status-offline');
+      } else if (value >= warningThreshold) {
+        element.classList.add('status-badge', 'status-degraded');
+      } else {
+        element.classList.add('status-badge', 'status-approved');
+      }
+    }
+
+    function formatGigabytes(bytes) {
+      return `${(Number(bytes || 0) / 1024 / 1024 / 1024).toFixed(1)} GB`;
+    }
+
+    function formatMegabytes(bytes) {
+      return `${(Number(bytes || 0) / 1024 / 1024).toFixed(1)} MB`;
+    }
+
+    function formatDuration(seconds) {
+      const value = Number(seconds || 0);
+      const hours = Math.floor(value / 3600);
+      const minutes = Math.floor((value % 3600) / 60);
+      return `${hours}h ${minutes}m`;
+    }
+
+    function formatBytes(bytes) {
+      const value = Number(bytes || 0);
+      if (!value) return '0 B';
+      const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+      let amount = value;
+      let unitIndex = 0;
+      while (amount >= 1024 && unitIndex < units.length - 1) {
+        amount /= 1024;
+        unitIndex += 1;
+      }
+      return `${amount.toFixed(amount >= 10 || unitIndex === 0 ? 0 : 1)} ${units[unitIndex]}`;
+    }
+
+    function startPagePerformanceTracking() {
+      if (state.pagePerformanceStarted || !window.performance || !state.isAdminRoute) {
+        return;
+      }
+
+      state.pagePerformanceStarted = true;
+
+      if ('PerformanceObserver' in window) {
+        try {
+          const paintObserver = new PerformanceObserver((list) => {
+            for (const entry of list.getEntries()) {
+              if (entry.name === 'first-contentful-paint') {
+                state.webVitals.fcpMs = Math.round(entry.startTime);
+              }
+            }
+          });
+          paintObserver.observe({ type: 'paint', buffered: true });
+        } catch (_error) {}
+
+        try {
+          const lcpObserver = new PerformanceObserver((list) => {
+            const entries = list.getEntries();
+            const latest = entries[entries.length - 1];
+            if (latest) {
+              state.webVitals.lcpMs = Math.round(latest.startTime);
+            }
+          });
+          lcpObserver.observe({ type: 'largest-contentful-paint', buffered: true });
+        } catch (_error) {}
+
+        try {
+          const clsObserver = new PerformanceObserver((list) => {
+            for (const entry of list.getEntries()) {
+              if (!entry.hadRecentInput) {
+                state.webVitals.clsScore += entry.value;
+              }
+            }
+          });
+          clsObserver.observe({ type: 'layout-shift', buffered: true });
+        } catch (_error) {}
+
+        try {
+          const inpObserver = new PerformanceObserver((list) => {
+            for (const entry of list.getEntries()) {
+              state.webVitals.inpMs = Math.max(
+                Number(state.webVitals.inpMs || 0),
+                Math.round(entry.duration || 0)
+              );
+            }
+          });
+          inpObserver.observe({ type: 'event', buffered: true, durationThreshold: 40 });
+        } catch (_error) {}
+      }
+
+      const scheduleBeacon = () => {
+        if (state.pagePerformanceTimer) {
+          window.clearTimeout(state.pagePerformanceTimer);
+        }
+        state.pagePerformanceTimer = window.setTimeout(sendClientPerformanceBeacon, 4000);
+      };
+
+      if (document.readyState === 'complete') {
+        scheduleBeacon();
+      } else {
+        window.addEventListener('load', scheduleBeacon, { once: true });
+      }
+
+      window.addEventListener('pagehide', sendClientPerformanceBeacon, { once: true });
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') {
+          sendClientPerformanceBeacon();
+        }
+      });
+    }
+
+    function sendClientPerformanceBeacon() {
+      if (state.pagePerformanceSent || !state.session?.user || !state.isAdminRoute) {
+        return;
+      }
+
+      const navigationEntry = performance.getEntriesByType('navigation')[0];
+      if (!navigationEntry) {
+        return;
+      }
+
+      state.pagePerformanceSent = true;
+
+      const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      const payload = {
+        pagePath: window.location.pathname,
+        pageType: 'admin',
+        navigationType: navigationEntry.type || 'navigate',
+        dnsMs: Math.round(navigationEntry.domainLookupEnd - navigationEntry.domainLookupStart),
+        connectMs: Math.round(navigationEntry.connectEnd - navigationEntry.connectStart),
+        requestMs: Math.round(navigationEntry.responseStart - navigationEntry.requestStart),
+        responseMs: Math.round(navigationEntry.responseEnd - navigationEntry.responseStart),
+        ttfbMs: Math.round(navigationEntry.responseStart),
+        domContentLoadedMs: Math.round(navigationEntry.domContentLoadedEventEnd),
+        domCompleteMs: Math.round(navigationEntry.domComplete),
+        loadEventMs: Math.round(navigationEntry.loadEventEnd),
+        fcpMs: state.webVitals.fcpMs,
+        lcpMs: state.webVitals.lcpMs,
+        clsScore: Number(state.webVitals.clsScore.toFixed(4)),
+        inpMs: state.webVitals.inpMs,
+        jsHeapUsedBytes: performance.memory ? performance.memory.usedJSHeapSize : null,
+        deviceMemoryGb: navigator.deviceMemory || null,
+        hardwareConcurrency: navigator.hardwareConcurrency || null,
+        networkRttMs: connection && Number.isFinite(connection.rtt) ? connection.rtt : null,
+        downlinkMbps: connection && Number.isFinite(connection.downlink) ? connection.downlink : null,
+        renderBlockingCount: performance.getEntriesByType('resource')
+          .filter((entry) => entry.renderBlockingStatus === 'blocking').length
+      };
+
+      const body = JSON.stringify(payload);
+      const endpoint = apiUrl('/api/admin/client-performance');
+
+      if (navigator.sendBeacon) {
+        const blob = new Blob([body], { type: 'application/json' });
+        navigator.sendBeacon(endpoint, blob);
+        return;
+      }
+
+      fetch(endpoint, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        keepalive: true
+      }).catch(() => {});
+    }
+
+    function showFlash(message, variant = 'info') {
+      const flash = document.getElementById('flash');
+      flash.textContent = message;
+      flash.className = `flash ${variant}`;
+      flash.hidden = false;
+    }
+
+    function showAlert(message) {
+      const alerts = document.getElementById('alerts');
+      alerts.textContent = message;
+      alerts.hidden = false;
+    }
+
+    function hideAlerts() {
+      const alerts = document.getElementById('alerts');
+      alerts.hidden = true;
+      alerts.textContent = '';
+    }
+
+    function escapeHtml(value) {
+      return String(value || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    refreshSession(true);
+  </script>
+</body>
+</html>

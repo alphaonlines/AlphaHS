@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=WOLF Server Monitor
+Comment=Launch the local wallboard on the JH207 server monitor
+Exec=/home/alphahs/bin/launch-server-monitor.sh
+Terminal=false
+X-GNOME-Autostart-enabled=true
