@@ -887,6 +887,40 @@ app.get('/api/admin/overview', requireSuperUser, async (_req, res) => {
   }
 });
 
+app.get('/api/admin/users/activity', requireSuperUser, async (_req, res) => {
+  try {
+    const [activeSessions, allUsers] = await Promise.all([
+      listActiveSessionUsers(),
+      Promise.resolve(listUsersStatement.all())
+    ]);
+    const activeEmails = new Set(activeSessions.map((session) => session.email));
+    const recentUsers = allUsers
+      .filter((user) => user.last_login_at || user.status === 'approved')
+      .sort((a, b) => new Date(b.last_login_at || b.approved_at || b.requested_at || 0) - new Date(a.last_login_at || a.approved_at || a.requested_at || 0))
+      .slice(0, 25)
+      .map((user) => ({
+        email: user.email,
+        fullName: user.full_name || user.email,
+        role: user.role,
+        status: user.status,
+        phone: user.phone,
+        lastLoginAt: user.last_login_at,
+        approvedAt: user.approved_at,
+        isActiveNow: activeEmails.has(user.email)
+      }));
+
+    res.json({
+      ok: true,
+      now: nowIso(),
+      activeSessions,
+      recentUsers
+    });
+  } catch (error) {
+    console.error('Error fetching admin user activity:', error);
+    res.status(500).json({ error: 'Failed to fetch user activity.' });
+  }
+});
+
 app.get('/api/admin/performance', requireSuperUser, async (req, res) => {
   try {
     const windowMinutes = Math.min(Math.max(Number(req.query?.minutes || 180), 15), 24 * 60);
@@ -2286,6 +2320,41 @@ async function countActiveSessions() {
         return;
       }
       resolve(Number(count || 0));
+    });
+  });
+}
+
+async function listActiveSessionUsers() {
+  if (!sessionStore || typeof sessionStore.all !== 'function') {
+    return [];
+  }
+
+  return new Promise((resolve) => {
+    sessionStore.all((error, sessions) => {
+      if (error || !sessions) {
+        resolve([]);
+        return;
+      }
+
+      const rows = Object.entries(sessions)
+        .map(([sessionId, sessionValue]) => {
+          const user = sessionValue?.user;
+          if (!user?.email) return null;
+          const freshUser = getUserByEmail(user.email);
+          return {
+            sessionId: String(sessionId).slice(0, 8),
+            email: user.email,
+            fullName: freshUser?.full_name || user.fullName || user.email,
+            role: freshUser?.role || user.role || 'member',
+            status: freshUser?.status || user.status || 'unknown',
+            lastLoginAt: freshUser?.last_login_at || null,
+            expiresAt: sessionValue?.cookie?.expires || null
+          };
+        })
+        .filter(Boolean)
+        .sort((a, b) => String(a.email).localeCompare(String(b.email)));
+
+      resolve(rows);
     });
   });
 }

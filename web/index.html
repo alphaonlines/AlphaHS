@@ -428,6 +428,43 @@
       margin-bottom: 14px;
     }
 
+    .wide-card {
+      grid-column: 1 / -1;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .toolbar select {
+      min-width: 220px;
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      background: var(--card-bg);
+      color: var(--text-color);
+      padding: 10px 12px;
+    }
+
+    .log-console {
+      min-height: 260px;
+      max-height: 520px;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      border-radius: 14px;
+      border: 1px solid var(--border-color);
+      background: #08111f;
+      color: #d8f7ff;
+      padding: 16px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-size: 0.85rem;
+      line-height: 1.5;
+    }
+
     .section-header h3,
     .section-header h4 {
       margin: 0;
@@ -746,6 +783,53 @@
         <div class="card">
           <div class="section-header">
             <div>
+              <h3>Logged-in Users</h3>
+              <p class="subtle">Who has an active admin session right now, plus when their session expires.</p>
+            </div>
+            <div id="user-activity-refresh" class="pill">Waiting for users</div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Role</th>
+                  <th>Last login</th>
+                  <th>Session expires</th>
+                </tr>
+              </thead>
+              <tbody id="active-user-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-header">
+            <div>
+              <h3>Recent Logins</h3>
+              <p class="subtle">Recent approved users and the last time they signed into the admin dashboard.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Status</th>
+                  <th>Role</th>
+                  <th>Last login</th>
+                </tr>
+              </thead>
+              <tbody id="recent-login-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <div class="section-header">
+            <div>
               <h3>System Services</h3>
               <p class="subtle">Active PM2 processes and service control.</p>
             </div>
@@ -771,31 +855,45 @@
         <div class="card">
           <div class="section-header">
             <div>
-              <h3>Deployment Control</h3>
-              <p class="subtle">Quick actions for server and application updates.</p>
+              <h3>Server Logs</h3>
+              <p class="subtle">Pick a main PM2 process and inspect recent logs without leaving the admin page.</p>
             </div>
           </div>
-          <div class="stack">
-            <div class="stat-tile">
-              <strong>Full WOLF Stack</strong>
-              <p class="subtle">Redeploys all services including building frontend and backend.</p>
-              <div class="project-actions">
-                <button class="button-primary" onclick="triggerDeploy('')">Deploy All</button>
-              </div>
+          <div class="toolbar">
+            <select id="service-log-select" aria-label="Select service logs"></select>
+            <button class="button-primary" onclick="refreshSelectedLogs()">Refresh logs</button>
+          </div>
+          <pre id="service-log-output" class="log-console">Choose a service to load logs.</pre>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-header">
+          <div>
+            <h3>Deployment Control</h3>
+            <p class="subtle">Quick actions for server and application updates.</p>
+          </div>
+        </div>
+        <div class="mini-grid">
+          <div class="stat-tile">
+            <strong>Full WOLF Stack</strong>
+            <p class="subtle">Redeploys all services including building frontend and backend.</p>
+            <div class="project-actions">
+              <button class="button-primary" onclick="triggerDeploy('')">Deploy All</button>
             </div>
-            <div class="mini-grid">
-              <div class="stat-tile">
-                <span>FD Dashboard</span>
-                <div class="project-actions">
-                  <button class="button-secondary" onclick="triggerDeploy('--fd-only')">Deploy FD</button>
-                </div>
-              </div>
-              <div class="stat-tile">
-                <span>Admin Portal</span>
-                <div class="project-actions">
-                  <button class="button-secondary" onclick="triggerDeploy('--admin-only')">Deploy Admin</button>
-                </div>
-              </div>
+          </div>
+          <div class="stat-tile">
+            <strong>FD Dashboard</strong>
+            <p class="subtle">Rebuilds and deploys the Furniture Distributors dashboard.</p>
+            <div class="project-actions">
+              <button class="button-secondary" onclick="triggerDeploy('--fd-only')">Deploy FD</button>
+            </div>
+          </div>
+          <div class="stat-tile">
+            <strong>Admin Portal</strong>
+            <p class="subtle">Refreshes this admin portal and its static assets.</p>
+            <div class="project-actions">
+              <button class="button-secondary" onclick="triggerDeploy('--admin-only')">Deploy Admin</button>
             </div>
           </div>
         </div>
@@ -1020,6 +1118,8 @@
       pollTimer: null,
       adminOverviewTimer: null,
       adminPerformanceTimer: null,
+      adminUsersTimer: null,
+      currentLogService: '',
       socket: null,
       isAdminRoute: window.location.pathname.startsWith('/admin'),
       apiPrefix: window.location.pathname.startsWith('/admin') ? '/admin' : ''
@@ -1465,14 +1565,41 @@
     async function viewServiceLogs(name) {
       try {
         const res = await fetchJson(apiUrl(`/api/admin/services/${name}/logs`));
-        alert(`Last 100 lines for ${name}:\n\n${res.logs}`);
+        const output = document.getElementById('service-log-output');
+        if (output) {
+          output.textContent = res.logs || `No logs returned for ${name}.`;
+        }
       } catch (error) {
         showFlash(error.message, 'error');
       }
     }
 
+    function refreshSelectedLogs() {
+      const select = document.getElementById('service-log-select');
+      const name = select?.value || state.currentLogService;
+      if (!name) {
+        showFlash('Choose a service first.', 'error');
+        return;
+      }
+      state.currentLogService = name;
+      viewServiceLogs(name);
+    }
+
     function renderAdminServices(services) {
       const body = document.getElementById('service-metrics-body');
+      const logSelect = document.getElementById('service-log-select');
+      if (logSelect) {
+        const previous = logSelect.value || state.currentLogService;
+        logSelect.innerHTML = services.map((service) => `<option value="${escapeHtml(service.name)}">${escapeHtml(service.name)}</option>`).join('');
+        state.currentLogService = services.some((service) => service.name === previous)
+          ? previous
+          : services[0]?.name || '';
+        logSelect.value = state.currentLogService;
+        logSelect.onchange = () => {
+          state.currentLogService = logSelect.value;
+          refreshSelectedLogs();
+        };
+      }
       body.innerHTML = services.map(s => `
         <tr>
           <td><span class="route-tag">${escapeHtml(s.name)}</span></td>
@@ -1484,11 +1611,54 @@
           <td>
             <div class="project-actions">
               <button class="button-primary" onclick="restartService('${escapeHtml(s.name)}')">Restart</button>
-              <button class="button-secondary" onclick="viewServiceLogs('${escapeHtml(s.name)}')">Logs</button>
+              <button class="button-secondary" onclick="state.currentLogService='${escapeHtml(s.name)}'; refreshSelectedLogs();">Logs</button>
             </div>
           </td>
         </tr>
       `).join('');
+
+      const output = document.getElementById('service-log-output');
+      if (state.currentLogService && output && output.textContent === 'Choose a service to load logs.') {
+        refreshSelectedLogs();
+      }
+    }
+
+    async function fetchAdminUsersActivity() {
+      try {
+        const payload = await fetchJson(apiUrl('/api/admin/users/activity'));
+        renderUserActivity(payload);
+      } catch (error) {
+        showFlash(error.message, 'error');
+      }
+    }
+
+    function renderUserActivity(payload) {
+      const activeUsers = payload.activeSessions || [];
+      const recentUsers = payload.recentUsers || [];
+      const refreshEl = document.getElementById('user-activity-refresh');
+      if (refreshEl) refreshEl.textContent = `Updated ${new Date(payload.now || Date.now()).toLocaleTimeString()}`;
+
+      document.getElementById('active-user-body').innerHTML = activeUsers.length
+        ? activeUsers.map((user) => `
+            <tr>
+              <td><strong>${escapeHtml(user.fullName || user.email)}</strong><br><span class="subtle">${escapeHtml(user.email)}</span></td>
+              <td><span class="status-badge status-approved">${escapeHtml(user.role || 'member')}</span></td>
+              <td>${formatDateTime(user.lastLoginAt)}</td>
+              <td>${formatDateTime(user.expiresAt)}</td>
+            </tr>
+          `).join('')
+        : '<tr><td colspan="4">No active admin sessions right now.</td></tr>';
+
+      document.getElementById('recent-login-body').innerHTML = recentUsers.length
+        ? recentUsers.map((user) => `
+            <tr>
+              <td><strong>${escapeHtml(user.fullName || user.email)}</strong><br><span class="subtle">${escapeHtml(user.email)}</span></td>
+              <td><span class="status-badge ${user.isActiveNow ? 'status-approved' : user.status === 'pending' ? 'status-pending' : 'status-offline'}">${user.isActiveNow ? 'online' : escapeHtml(user.status || 'unknown')}</span></td>
+              <td>${escapeHtml(user.role || 'member')}</td>
+              <td>${formatDateTime(user.lastLoginAt)}</td>
+            </tr>
+          `).join('')
+        : '<tr><td colspan="4">No login history captured yet.</td></tr>';
     }
 
     function startAdmin() {
@@ -1496,9 +1666,11 @@
         fetchAdminOverview();
         fetchAdminPerformance();
         fetchAdminServices();
+        fetchAdminUsersActivity();
         state.adminOverviewTimer = window.setInterval(fetchAdminOverview, 30000);
         state.adminPerformanceTimer = window.setInterval(fetchAdminPerformance, 60000);
         state.adminServicesTimer = window.setInterval(fetchAdminServices, 10000);
+        state.adminUsersTimer = window.setInterval(fetchAdminUsersActivity, 15000);
         startPagePerformanceTracking();
         state.adminStarted = true;
       }
@@ -1516,6 +1688,10 @@
       if (state.adminServicesTimer) {
         window.clearInterval(state.adminServicesTimer);
         state.adminServicesTimer = null;
+      }
+      if (state.adminUsersTimer) {
+        window.clearInterval(state.adminUsersTimer);
+        state.adminUsersTimer = null;
       }
       state.adminStarted = false;
     }
@@ -1813,6 +1989,13 @@
       });
       chart.data.datasets[0].data = rows.map((row) => transform(row[valueKey]));
       chart.update();
+    }
+
+    function formatDateTime(value) {
+      if (!value) return '--';
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return '--';
+      return date.toLocaleString();
     }
 
     function pushChartPoint(chart, value) {
