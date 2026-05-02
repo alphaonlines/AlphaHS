@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>WolfBot AI</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <main class="shell">
+      <section id="login" class="login">
+        <h1>WolfBot AI</h1>
+        <p>Private AI workspace connected to your WOLF employee account.</p>
+        <button id="wolf-login" type="button">Continue with WOLF Dashboard</button>
+        <form id="login-form">
+          <input id="username" name="username" type="text" autocomplete="username" placeholder="Username" value="anthony">
+          <input id="pin" name="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN or access token">
+          <button type="submit">Unlock</button>
+        </form>
+        <p class="hint">Already signed into WOLF FD? Continue with WOLF Dashboard. PIN/access token remains as a backup.</p>
+      </section>
+
+      <section id="app" class="app hidden">
+        <header class="topbar">
+          <div>
+            <h1>WolfBot AI</h1>
+            <p id="status">Loading workspace...</p>
+          </div>
+          <div class="controls">
+            <select id="model-mode" title="Model mode">
+              <option value="hybrid">Hybrid</option>
+              <option value="local">Local</option>
+              <option value="api">API</option>
+            </select>
+            <select id="voice-select" title="Speaker voice">
+              <option value="">Default voice</option>
+            </select>
+            <button id="test-voice" type="button">Test Voice</button>
+            <button id="run-worker" type="button">Run Worker</button>
+          </div>
+        </header>
+
+        <section class="grid">
+          <article class="panel chat">
+            <h2>Chat</h2>
+            <div id="messages" class="messages"></div>
+            <div id="upload-row" class="upload-row"></div>
+            <form id="chat-form" class="composer">
+              <button id="mic-toggle" class="toggle" type="button" title="Toggle microphone" aria-pressed="false">Mic Off</button>
+              <input id="message" placeholder="Talk or type to WolfBot">
+              <button id="speaker-toggle" class="toggle" type="button" title="Toggle spoken replies" aria-pressed="false">Speaker Off</button>
+              <label class="file-button" title="Attach image or file">
+                +
+                <input id="file" type="file">
+              </label>
+              <button type="submit">Send</button>
+            </form>
+          </article>
+
+          <article class="panel">
+            <h2>Tasks</h2>
+            <form id="task-form" class="task-form">
+              <input id="task-title" placeholder="Task title">
+              <textarea id="task-prompt" placeholder="What should the background worker do?"></textarea>
+              <button type="submit">Add Task</button>
+            </form>
+            <div id="tasks" class="tasks"></div>
+          </article>
+
+          <article class="panel">
+            <h2>Memory</h2>
+            <pre id="memory"></pre>
+          </article>
+
+          <article class="panel">
+            <h2>Workspace</h2>
+            <div class="file-tools">
+              <input id="file-path" value="." placeholder="Workspace path">
+              <button id="load-file" type="button">Open</button>
+              <button id="delete-file" class="danger" type="button">Delete</button>
+            </div>
+            <div id="files" class="files"></div>
+            <textarea id="file-content" class="file-content" placeholder="Open a text file to edit it"></textarea>
+            <button id="save-file" type="button">Save File</button>
+          </article>
+        </section>
+      </section>
+    </main>
+    <script src="app.js"></script>
+  </body>
+</html>

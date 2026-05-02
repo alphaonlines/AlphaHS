@@ -57,9 +57,30 @@ function sign(value) {
   return crypto.createHmac("sha256", SESSION_SECRET).update(value).digest("hex");
 }
 
-function makeSession() {
-  const payload = Buffer.from(JSON.stringify({ sub: "anthony", iat: Date.now() })).toString("base64url");
+function normalizeSessionUser(user = {}) {
+  const email = String(user.email || "").trim().toLowerCase();
+  const name = String(user.name || user.displayName || user.username || email || LOGIN_USER).trim();
+  const sub = String(user.sub || user.id || user.userId || email || name || LOGIN_USER).trim();
+  const roles = Array.isArray(user.roles) ? user.roles.map((role) => String(role)) : [];
+  const wolfUserId = user.wolfUserId ?? user.id ?? null;
+  return {
+    sub: sub || LOGIN_USER,
+    wolfUserId,
+    name: name || LOGIN_USER,
+    email,
+    roles,
+    authSource: user.authSource || "wolfbot",
+    iat: Number(user.iat || Date.now())
+  };
+}
+
+function makeSession(user = {}) {
+  const payload = Buffer.from(JSON.stringify(normalizeSessionUser(user))).toString("base64url");
   return `${payload}.${sign(payload)}`;
+}
+
+function makeSessionCookie(base, user = {}) {
+  return `wolfbot_session=${encodeURIComponent(makeSession(user))}; HttpOnly; SameSite=Lax; Path=${base}; Max-Age=604800`;
 }
 
 function parseCookies(req) {
@@ -71,19 +92,53 @@ function parseCookies(req) {
   return cookies;
 }
 
-function isAuthenticated(req) {
+function readSession(req) {
   const token = parseCookies(req).wolfbot_session;
-  if (!token || !token.includes(".")) return false;
+  if (!token || !token.includes(".")) return null;
   const [payload, sig] = token.split(".");
   const expected = sign(payload);
-  if (sig.length !== expected.length) return false;
-  return crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
+  if (sig.length !== expected.length) return null;
+  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  try {
+    return normalizeSessionUser(JSON.parse(Buffer.from(payload, "base64url").toString("utf8")));
+  } catch {
+    return null;
+  }
 }
 
-function requireAuth(req, res) {
-  if (isAuthenticated(req)) return true;
+async function fetchWolfAuthUser(req) {
+  const cookie = String(req.headers.cookie || "");
+  if (!cookie.includes("fd_session=")) return null;
+  const response = await fetch(`${WOLF_FD_API_URL}/api/auth/me`, {
+    headers: { cookie }
+  });
+  if (!response.ok) return null;
+  const data = await response.json().catch(() => ({}));
+  if (!data.ok || !data.user) return null;
+  return normalizeSessionUser({
+    ...data.user,
+    sub: data.user.id,
+    wolfUserId: data.user.id,
+    authSource: "wolf"
+  });
+}
+
+async function currentAuthUser(req) {
+  const session = readSession(req);
+  if (session) return session;
+  try {
+    return await fetchWolfAuthUser(req);
+  } catch (error) {
+    await logEvent("wolf_auth_check_failed", { error: error.message }).catch(() => {});
+    return null;
+  }
+}
+
+async function requireAuth(req, res) {
+  const user = await currentAuthUser(req);
+  if (user) return user;
   json(res, 401, { ok: false, error: "Login required." });
-  return false;
+  return null;
 }
 
 function hostWithoutPort(req) {
@@ -105,6 +160,19 @@ function validLogin(body, req) {
   const expectedPin = LOGIN_PIN || (isLocalRequest(req) ? LOCAL_DEV_PIN : "");
   const pinValid = Boolean(expectedPin && submittedUser === LOGIN_USER && submittedSecret === expectedPin);
   return tokenValid || devTokenValid || pinValid;
+}
+
+function legacyLoginUser(body = {}) {
+  const submittedUser = String(body.username || LOGIN_USER).trim().toLowerCase();
+  return normalizeSessionUser({
+    sub: submittedUser || LOGIN_USER,
+    name: submittedUser || LOGIN_USER,
+    authSource: "wolfbot"
+  });
+}
+
+function ledgerUserKey(user = {}) {
+  return String(user.email || user.name || user.sub || WOLF_FD_LEDGER_USER).trim().toLowerCase() || WOLF_FD_LEDGER_USER;
 }
 
 async function readBody(req, maxBytes = 25 * 1024 * 1024) {
@@ -299,7 +367,7 @@ function estimateTokens(text) {
   return Math.max(1, Math.ceil(String(text || "").length / 4));
 }
 
-async function recordWolfTokenUsage({ result, source, taskKey, responseMs = 0, status = "success", errorCode = "" }) {
+async function recordWolfTokenUsage({ result, source, taskKey, responseMs = 0, status = "success", errorCode = "", externalUserKey = WOLF_FD_LEDGER_USER }) {
   if (!WOLF_FD_LEDGER_TOKEN) {
     await logEvent("token_sync_skipped", { reason: "missing_token", source, provider: result?.provider || "unknown" });
     return { ok: false, skipped: "missing_token" };
@@ -315,7 +383,7 @@ async function recordWolfTokenUsage({ result, source, taskKey, responseMs = 0, s
       "x-botbot-ledger-token": WOLF_FD_LEDGER_TOKEN
     },
     body: JSON.stringify({
-      externalUserKey: WOLF_FD_LEDGER_USER,
+      externalUserKey,
       modelKey: result?.modelKey || (result?.provider === "openai" ? OPENAI_MODEL : LOCAL_TEXT_MODEL),
       provider: result?.provider || "wolfbot",
       inputTokens,
@@ -351,7 +419,12 @@ async function processTask(task) {
     `Task prompt: ${task.prompt}`
   ].join("\n");
   const result = await runModel({ prompt, mode: task.model_mode || "hybrid" });
-  await recordWolfTokenUsage({ result: { ...result, prompt }, source: "wolfbot-task", taskKey: task.id }).catch((error) =>
+  await recordWolfTokenUsage({
+    result: { ...result, prompt },
+    source: "wolfbot-task",
+    taskKey: task.id,
+    externalUserKey: task.created_by_email || task.created_by_key || task.created_by || WOLF_FD_LEDGER_USER
+  }).catch((error) =>
     logEvent("token_sync_error", { source: "wolfbot-task", taskId: task.id, error: error.message })
   );
   const outputRel = `outputs/tasks/${task.id}.md`;
@@ -424,16 +497,29 @@ async function serveStatic(req, res, pathname, base) {
 async function handleApi(req, res, pathname, base) {
   if (pathname === `${base}/api/login` && req.method === "POST") {
     const body = await readJson(req, 64 * 1024);
+    if (body.useWolfSession) {
+      const wolfUser = await fetchWolfAuthUser(req);
+      if (!wolfUser) {
+        return json(res, 401, { ok: false, error: "Sign in through the WOLF FD Dashboard first, then try again." });
+      }
+      res.writeHead(200, {
+        "content-type": "application/json; charset=utf-8",
+        "set-cookie": makeSessionCookie(base, wolfUser)
+      });
+      return res.end(JSON.stringify({ ok: true, user: wolfUser }));
+    }
     if (!validLogin(body, req)) {
       return json(res, 403, { ok: false, error: "Invalid username, PIN, or access token." });
     }
+    const loginUser = legacyLoginUser(body);
     res.writeHead(200, {
       "content-type": "application/json; charset=utf-8",
-      "set-cookie": `wolfbot_session=${encodeURIComponent(makeSession())}; HttpOnly; SameSite=Lax; Path=${base}; Max-Age=604800`
+      "set-cookie": makeSessionCookie(base, loginUser)
     });
-    return res.end(JSON.stringify({ ok: true }));
+    return res.end(JSON.stringify({ ok: true, user: loginUser }));
   }
-  if (!requireAuth(req, res)) return;
+  const authUser = await requireAuth(req, res);
+  if (!authUser) return;
 
   if (pathname === `${base}/api/status`) {
     const used = await workspaceSize();
@@ -445,7 +531,20 @@ async function handleApi(req, res, pathname, base) {
       freeBytes: Math.max(0, QUOTA_BYTES - used),
       models: { ollamaUrl: OLLAMA_URL, localText: LOCAL_TEXT_MODEL, localVision: LOCAL_VISION_MODEL, openai: OPENAI_MODEL },
       worker: { intervalMs: TASK_INTERVAL_MS, running: workerRunning },
-      auth: { loginUser: LOGIN_USER, pinLoginEnabled: Boolean(LOGIN_PIN || isLocalRequest(req)), tokenLoginEnabled: Boolean(ACCESS_TOKEN), devTokenEnabled: !ACCESS_TOKEN && isLocalRequest(req) }
+      auth: {
+        user: {
+          sub: authUser.sub,
+          wolfUserId: authUser.wolfUserId,
+          name: authUser.name,
+          email: authUser.email,
+          roles: authUser.roles,
+          authSource: authUser.authSource
+        },
+        loginUser: LOGIN_USER,
+        pinLoginEnabled: Boolean(LOGIN_PIN || isLocalRequest(req)),
+        tokenLoginEnabled: Boolean(ACCESS_TOKEN),
+        devTokenEnabled: !ACCESS_TOKEN && isLocalRequest(req)
+      }
     });
   }
 
@@ -464,7 +563,9 @@ async function handleApi(req, res, pathname, base) {
       const task = {
         id: crypto.randomUUID(),
         created_at: now(),
-        created_by: "anthony",
+        created_by: authUser.name || authUser.email || LOGIN_USER,
+        created_by_email: authUser.email || "",
+        created_by_key: ledgerUserKey(authUser),
         status: "queued",
         title: String(body.title || "Untitled task").slice(0, 160),
         prompt: String(body.prompt || "").slice(0, 12000),
@@ -473,7 +574,7 @@ async function handleApi(req, res, pathname, base) {
         priority: Number(body.priority || 5)
       };
       await appendLine("tasks/inbox.jsonl", task);
-      await logEvent("task_created", { id: task.id, title: task.title });
+      await logEvent("task_created", { id: task.id, title: task.title, createdBy: task.created_by_key });
       return json(res, 201, { ok: true, task });
     }
   }
@@ -492,9 +593,10 @@ async function handleApi(req, res, pathname, base) {
       result: { ...result, prompt },
       source: "wolfbot-chat",
       taskKey: body.imageRel ? "chat-with-image" : "chat",
-      responseMs: Date.now() - startedAt
+      responseMs: Date.now() - startedAt,
+      externalUserKey: ledgerUserKey(authUser)
     }).catch((error) => logEvent("token_sync_error", { source: "wolfbot-chat", error: error.message }));
-    await logEvent("chat", { provider: result.provider, modelKey: result.modelKey, inputTokens: result.inputTokens, outputTokens: result.outputTokens, hasImage: Boolean(body.imageRel) });
+    await logEvent("chat", { provider: result.provider, modelKey: result.modelKey, inputTokens: result.inputTokens, outputTokens: result.outputTokens, hasImage: Boolean(body.imageRel), user: ledgerUserKey(authUser) });
     return json(res, 200, { ok: true, ...result });
   }
 

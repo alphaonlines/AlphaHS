@@ -1,0 +1,15 @@
+{
+  "name": "wolfbot-private-ai-workspace",
+  "version": "0.5.2.0203",
+  "private": true,
+  "description": "Private WolfBot AI workspace prototype for wolf.discount/AI.",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "worker:once": "node server.js --worker-once",
+    "test": "node tests/smoke.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
