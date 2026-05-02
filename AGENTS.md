@@ -999,6 +999,8 @@ Older Running Log entries through 2026-03-05 03:19 EST were moved to `/home/alph
 
 - 2026-05-01 22:23 EDT — Tuned WOLF-FD Settings shell dark-mode contrast. Files: `/home/alphahs/WOLF-FD/components/OwnerSettings.tsx`, `/home/alphahs/WOLF-FD/App.tsx`, `/home/alphahs/WOLF-FD/package.json`, `/home/alphahs/WOLF-FD/AGENTS.md`. Changes: wired Owner Settings to the dashboard dark-mode flag, swapped the clashing grey/light shell surfaces for layered dark slate styling in dark mode, kept light mode intact, bumped visible version to `0.5.1.2223`, and deployed `/srv/www/wolf.discount/fd/assets/index-DmEWAv7H.js`. Commands/tests: frontend `npm run build` PASS; live deploy PASS; FD health PASS (`{"ok":true,"db":1}`); deployed version grep PASS.
 
+- 2026-05-01 23:11 EDT — Added alphahs2 return SSH access into `alphahs`. Remote files on `alphahs2` (`192.168.4.111`): `~/.ssh/id_ed25519_alphahs_from_alphahs2`, `~/.ssh/id_ed25519_alphahs_from_alphahs2.pub`, `~/.ssh/config`, and `~/ALPHAHS_REMOTE_ACCESS.md`. Local file updated: `/home/alphahs/.ssh/authorized_keys` with only the alphahs2 public key. Changes: created/reused a dedicated alphahs2-to-alphahs keypair, added a marked `Host alphahs` SSH config block targeting `192.168.4.129`, documented the command `ssh alphahs`, and verified return login. Commands/tests: SSH setup via `ssh -F /dev/null ... alphahs@192.168.4.111`; return verification PASS (`ssh alphahs hostname` from alphahs2 returned `alphahs`); note file check PASS.
+
 ## End Guardrail
 
 Read the beginning of this file first before making changes.
