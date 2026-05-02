@@ -106,6 +106,17 @@ Important: avoid printing or committing secrets (API keys, credentials).
   - `rogflow` at `192.168.4.45`
   - Additional Chromium/desktop clients can consume the shared dashboards and AI endpoints
 
+
+### WOLFbot Playground Direction
+
+- Public entrypoint target: `https://wolf.discount/ai`.
+- Working staging root: `/home/alphahs/wolfbot-playground`.
+- Live static target currently mapped by nginx: `/srv/www/wolf.discount/ai-guest/`.
+- Product name: `WOLFbot Playground`.
+- Auth intent: reuse the same WOLF-FD dashboard accounts/sessions through the existing FD auth patterns before allowing project file creation.
+- Execution intent: route AI/model/skill work to `MSILaptop` (`192.168.4.80`) as the local AI brain.
+- Do not replace the live `/ai` content without a final deployment confirmation because it is public website content.
+
 ### Preferred AI Routing Rules
 
 - Default remote inference target: `http://192.168.4.80:11434`
@@ -980,6 +991,8 @@ Older Running Log entries through 2026-03-05 03:19 EST were moved to `/home/alph
 - 2026-05-01 20:30 EDT — Implemented WOLF-FD BotBot/AlphaAI access controls and usage tracking. Files: `/home/alphahs/WOLF-FD/pos-dashboard-backend/src/botbotAccess.ts`, `/home/alphahs/WOLF-FD/pos-dashboard-backend/src/startupBootstrap.ts`, `/home/alphahs/WOLF-FD/pos-dashboard-backend/src/routes/botbotRoutes.ts`, `/home/alphahs/WOLF-FD/services/botbotApi.ts`, `/home/alphahs/WOLF-FD/components/botbot/BotBotAdminPanel.tsx`, `/home/alphahs/WOLF-FD/package.json`, `/home/alphahs/WOLF-FD/AGENTS.md`. Changes: added model/skill access policy, time-series BotBot usage events, owner usage trend APIs, skill-denial logging, effective role/user model quotas, and a tabbed AI Control Center for usage, models, skills, roles, and users. Version: WOLF-FD `0.5.1.2030`. Commands/tests: backend build PASS; frontend build PASS; deployed FD bundle; `pos-api` restart PASS; FD health PASS.
 - 2026-05-01 20:40 EDT — Improved WOLF-FD iPad/mobile responsiveness and added MSI reverse SSH access. Files: `/home/alphahs/WOLF-FD/App.tsx`, `/home/alphahs/WOLF-FD/components/app/TutorialOverlay.tsx`, `/home/alphahs/WOLF-FD/components/botbot/BotBotTutorial.tsx`, `/home/alphahs/WOLF-FD/components/botbot/BotBotChatPanel.tsx`, `/home/alphahs/WOLF-FD/components/botbot/BotBotOrb.tsx`, `/home/alphahs/WOLF-FD/package.json`, `/home/alphahs/WOLF-FD/AGENTS.md`, `/home/alphahs/.ssh/authorized_keys`, MSI `C:\Users\antho\.ssh\config`, MSI `C:\Users\antho\Documents\New project\AGENTS.md`. Changes: converted the FD sidebar to a tablet/mobile drawer, made tutorial cards use a mobile bottom sheet with the existing dark spotlight/pulse, made BotBot chat/orb viewport-safe, bumped WOLF-FD to `0.5.1.2040`, generated a dedicated MSI-to-`alphahs` SSH key, installed only the public key on `alphahs`, added MSI `ssh alphahs` alias, and documented MSI AI Brain routing. Commands/tests: frontend build PASS; deployed FD bundle `/srv/www/wolf.discount/fd/assets/index-C_yTxvbJ.js`; FD health PASS; deployed version grep PASS; MSI reverse SSH verification PASS (`ssh alphahs hostname` returned `alphahs`).
 
+
+- 2026-05-01 21:06 EDT — Established the WOLFbot Playground/MSILaptop command-center foundation. Files: local MSI `C:\Users\antho\AGENTS.md`, `C:\Users\antho\MSILAPTOP_MEMORY.md`, MSI command-center scripts/logs/UI under `C:\Users\antho\WOLFbot\command-center`, remote staging under `/home/alphahs/wolfbot-playground`, and `/home/alphahs/AGENTS.md`. Changes: documented MSILaptop military command-center personality, created local heartbeat/daily scheduled tasks, staged WOLFbot Playground UI and plan, and kept live `/ai` unchanged pending confirmation. Commands/tests: MSI heartbeat PASS, daily summary PASS, scheduled task registration PASS, staging copy PASS; Remotion source prepared but dependency install/render not run.
 - 2026-05-01 21:08 EDT — Added first-pass live Sales context intelligence for WOLF-FD BotBot. Files: `/home/alphahs/WOLF-FD/components/SalesDashboard.tsx`, `/home/alphahs/WOLF-FD/components/botbot/BotBotContext.tsx`, `/home/alphahs/WOLF-FD/services/botbotApi.ts`, `/home/alphahs/WOLF-FD/pos-dashboard-backend/src/botbotPrompt.ts`, `/home/alphahs/WOLF-FD/pos-dashboard-backend/src/routes/botbotRoutes.ts`, `/home/alphahs/WOLF-FD/package.json`, `/home/alphahs/WOLF-FD/AGENTS.md`. Changes: Sales pages now send BotBot structured page/range/filter/warning context, BotBot prompt includes a Sales page guide, authenticated `/api/botbot/context/sales-snapshot` returns compact live sales/profit/margin/Pro1st/low-margin/leaderboard insight summaries, and Sales-context BotBot messages attach that snapshot automatically before model calls. Version: WOLF-FD `0.5.1.2108`; deployed bundle `/srv/www/wolf.discount/fd/assets/index-COlziV6-.js`. Commands/tests: backend build PASS; frontend build PASS; deploy PASS; `pos-api` restart PASS; FD health PASS; unauthenticated snapshot probe returned `401`; deployed version grep PASS.
 
 ## End Guardrail
