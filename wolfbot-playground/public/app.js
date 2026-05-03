@@ -194,7 +194,9 @@ $("login-form").addEventListener("submit", async (event) => {
       body: JSON.stringify({
         username: $("username").value,
         pin: secret,
-        token: secret
+        password: secret,
+        token: secret,
+        useWolfCredentials: $("username").value.includes("@")
       })
     });
     await boot();

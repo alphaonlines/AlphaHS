@@ -123,6 +123,35 @@ async function fetchWolfAuthUser(req) {
   });
 }
 
+async function fetchWolfCredentialUser(body = {}) {
+  const email = String(body.email || body.username || "").trim().toLowerCase();
+  const password = String(body.password ?? body.pin ?? "");
+  if (!email || !password) return { ok: false, status: 400, error: "Email and password are required." };
+  try {
+    const response = await fetch(`${WOLF_FD_API_URL}/api/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email, password })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok || !data.user) {
+      return { ok: false, status: response.status || 403, error: data.error || "WOLF FD login was not approved." };
+    }
+    return {
+      ok: true,
+      user: normalizeSessionUser({
+        ...data.user,
+        sub: data.user.id,
+        wolfUserId: data.user.id,
+        authSource: "wolf"
+      })
+    };
+  } catch (error) {
+    await logEvent("wolf_credential_login_failed", { error: error.message }).catch(() => {});
+    return { ok: false, status: 503, error: "WOLF FD login is unavailable right now." };
+  }
+}
+
 async function currentAuthUser(req) {
   const session = readSession(req);
   if (session) return session;
@@ -508,8 +537,22 @@ async function handleApi(req, res, pathname, base) {
       });
       return res.end(JSON.stringify({ ok: true, user: wolfUser }));
     }
+    const submittedUser = String(body.username || body.email || "").trim().toLowerCase();
+    const shouldTryWolfCredentials = Boolean((body.useWolfCredentials || submittedUser.includes("@")) && submittedUser && (body.password || body.pin));
+    let wolfCredentialError = "";
+    if (shouldTryWolfCredentials) {
+      const wolfLogin = await fetchWolfCredentialUser(body);
+      if (wolfLogin.ok) {
+        res.writeHead(200, {
+          "content-type": "application/json; charset=utf-8",
+          "set-cookie": makeSessionCookie(base, wolfLogin.user)
+        });
+        return res.end(JSON.stringify({ ok: true, user: wolfLogin.user }));
+      }
+      wolfCredentialError = wolfLogin.error || "WOLF FD login was not approved.";
+    }
     if (!validLogin(body, req)) {
-      return json(res, 403, { ok: false, error: "Invalid username, PIN, or access token." });
+      return json(res, 403, { ok: false, error: wolfCredentialError || "Invalid username, password, PIN, or access token." });
     }
     const loginUser = legacyLoginUser(body);
     res.writeHead(200, {

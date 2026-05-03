@@ -9,15 +9,16 @@
   <body>
     <main class="shell">
       <section id="login" class="login">
-        <h1>WolfBot AI</h1>
-        <p>Private AI workspace connected to your WOLF employee account.</p>
-        <button id="wolf-login" type="button">Continue with WOLF Dashboard</button>
+        <div class="release-badge">Early release</div>
+        <h1>WolfBot AI is locked for now.</h1>
+        <p>Public signups are opening soon. If you are approved through the WOLF FD Dashboard, use those same credentials here, or continue automatically if you are already signed in.</p>
+        <button id="wolf-login" type="button">I am already signed into WOLF FD</button>
         <form id="login-form">
-          <input id="username" name="username" type="text" autocomplete="username" placeholder="Username" value="anthony">
-          <input id="pin" name="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN or access token">
-          <button type="submit">Unlock</button>
+          <input id="username" name="username" type="text" autocomplete="username" placeholder="Email or early access username">
+          <input id="pin" name="pin" type="password" autocomplete="current-password" placeholder="Password, PIN, or access token">
+          <button type="submit">Enter</button>
         </form>
-        <p class="hint">Already signed into WOLF FD? Continue with WOLF Dashboard. PIN/access token remains as a backup.</p>
+        <p class="hint">Approved WOLF FD users can use the same dashboard login. Early-release PIN/access token remains available for internal testing.</p>
       </section>
 
       <section id="app" class="app hidden">

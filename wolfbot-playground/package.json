@@ -1,6 +1,6 @@
 {
   "name": "wolfbot-private-ai-workspace",
-  "version": "0.5.2.0203",
+  "version": "0.5.2.2031",
   "private": true,
   "description": "Private WolfBot AI workspace prototype for wolf.discount/AI.",
   "type": "commonjs",

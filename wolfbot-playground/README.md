@@ -4,13 +4,15 @@ Private v1 scaffold for `https://wolf.discount/ai`.
 
 ## What It Does
 
-- Serves a private web app at `/ai` and `/AI`.
+- Serves a locked early-release web app at `/ai` and `/AI`.
 - Creates a 25 GB app-enforced workspace at `C:\WolfBot\workspaces\anthony` by default.
 - Keeps memory, tasks, uploads, logs, and task outputs inside that workspace.
 - Rejects file paths that escape the workspace root.
 - Runs a background worker every 5 minutes.
 - Uses Ollama locally first, with OpenAI Responses API fallback when `OPENAI_API_KEY` is configured.
-- Reuses a valid WOLF FD employee session when the browser sends `fd_session`, with PIN/access-token login as backup.
+- Reuses a valid WOLF FD employee session when the browser sends `fd_session`.
+- Accepts approved WOLF FD email/password credentials directly from the early-release login.
+- Keeps PIN/access-token login as an internal backup while public signups are pending.
 - Reports chat/task token usage to the WOLF-FD BotBot ledger when the service token is configured.
 - Supports browser voice input/output through Web Speech APIs for the first usable pass.
 - Supports image/file uploads and passes workspace images to Ollama vision-capable models.
