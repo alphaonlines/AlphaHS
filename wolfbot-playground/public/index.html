@@ -3,90 +3,209 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>WolfBot AI</title>
+    <meta name="theme-color" content="#0b1020">
+    <title>WOLF AI Learning Lab</title>
+    <meta name="description" content="Learn AI from the basics to builders: timeline, courses, playground, and leaderboard at wolf.discount/ai.">
     <link rel="stylesheet" href="styles.css">
   </head>
   <body>
-    <main class="shell">
-      <section id="login" class="login">
-        <div class="release-badge">Early release</div>
-        <h1>WolfBot AI is locked for now.</h1>
-        <p>Public signups are opening soon. If you are approved through the WOLF FD Dashboard, use those same credentials here, or continue automatically if you are already signed in.</p>
-        <button id="wolf-login" type="button">I am already signed into WOLF FD</button>
-        <form id="login-form">
-          <input id="username" name="username" type="text" autocomplete="username" placeholder="Email or early access username">
-          <input id="pin" name="pin" type="password" autocomplete="current-password" placeholder="Password, PIN, or access token">
-          <button type="submit">Enter</button>
-        </form>
-        <p class="hint">Approved WOLF FD users can use the same dashboard login. Early-release PIN/access token remains available for internal testing.</p>
+    <header class="site-header">
+      <a class="brand" href="#overview" aria-label="WOLF AI Learning Lab home">
+        <span class="brand-mark">W</span>
+        <span>
+          <strong>WOLF AI</strong>
+          <small>Learning Lab</small>
+        </span>
+      </a>
+      <nav class="tabs" aria-label="Main navigation">
+        <button class="tab is-active" data-route="overview" type="button">Overview</button>
+        <button class="tab" data-route="timeline" type="button">Timeline</button>
+        <button class="tab" data-route="courses" type="button">Courses</button>
+        <button class="tab" data-route="playground" type="button">Playground</button>
+        <button class="tab" data-route="leaderboard" type="button">Leaderboard</button>
+        <button class="tab" data-route="glossary" type="button">Glossary</button>
+      </nav>
+      <a class="workspace-link" href="workspace.html" title="Original private WolfBot workspace">Private Workspace</a>
+    </header>
+
+    <main>
+      <section id="overview" class="page is-active" data-page="overview">
+        <div class="hero section-shell">
+          <div class="hero-copy">
+            <p class="eyebrow">Public AI learning path</p>
+            <h1>Learn AI by doing.</h1>
+            <p class="hero-text">A practical, beginner-friendly guide to understanding AI, writing better prompts, testing tools, and building your first AI-powered projects.</p>
+            <div class="hero-actions">
+              <a class="button primary" href="#courses">Start learning</a>
+              <a class="button ghost" href="#playground">Open playground</a>
+            </div>
+          </div>
+          <div class="hero-card" aria-label="Progress card">
+            <div class="score-ring">
+              <span id="hero-xp">0</span>
+              <small>XP</small>
+            </div>
+            <h2>Your AI journey</h2>
+            <p>Complete lessons, try challenges, earn badges, and climb the leaderboard.</p>
+            <div class="stat-row">
+              <span><strong id="hero-level">AI Novice</strong><small>Current level</small></span>
+              <span><strong id="hero-badges">0</strong><small>Badges</small></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-shell">
+          <div class="section-heading">
+            <p class="eyebrow">What you will learn</p>
+            <h2>AI without the fog</h2>
+            <p>Short explanations, hands-on activities, and builder paths that move from curiosity to real skills.</p>
+          </div>
+          <div class="card-grid five" id="value-cards"></div>
+        </div>
+
+        <div class="section-shell split">
+          <div>
+            <p class="eyebrow">How this site works</p>
+            <h2>Learn, try, build, level up.</h2>
+            <p>Use the tabs above like a mini course platform. The playground runs right in the browser and can call the local WOLF AI node when available.</p>
+          </div>
+          <div class="steps">
+            <article><span>1</span><strong>Learn</strong><p>Read short lessons and follow guided modules.</p></article>
+            <article><span>2</span><strong>Try</strong><p>Use playground activities to test prompts and compare outputs.</p></article>
+            <article><span>3</span><strong>Build</strong><p>Create mini-project plans for chatbots, RAG, and agents.</p></article>
+            <article><span>4</span><strong>Level up</strong><p>Earn XP, unlock badges, and track your progress.</p></article>
+          </div>
+        </div>
+
+        <div class="section-shell warning-note">
+          <strong>Responsible AI note:</strong>
+          <span>AI can be powerful, but it is not always correct. Verify important information, protect private data, and use human judgment for serious decisions.</span>
+        </div>
       </section>
 
-      <section id="app" class="app hidden">
-        <header class="topbar">
-          <div>
-            <h1>WolfBot AI</h1>
-            <p id="status">Loading workspace...</p>
+      <section id="timeline" class="page" data-page="timeline">
+        <div class="section-shell">
+          <div class="section-heading narrow">
+            <p class="eyebrow">AI history</p>
+            <h1>From early ideas to modern AI agents</h1>
+            <p>AI did not appear overnight. Today’s chatbots and agents are built on decades of research in math, computer science, data, and neural networks.</p>
           </div>
-          <div class="controls">
-            <select id="model-mode" title="Model mode">
-              <option value="hybrid">Hybrid</option>
-              <option value="local">Local</option>
-              <option value="api">API</option>
-            </select>
-            <select id="voice-select" title="Speaker voice">
-              <option value="">Default voice</option>
-            </select>
-            <button id="test-voice" type="button">Test Voice</button>
-            <button id="run-worker" type="button">Run Worker</button>
+          <div class="timeline-controls" role="group" aria-label="Timeline filters">
+            <button class="pill is-active" data-era="all" type="button">All</button>
+            <button class="pill" data-era="foundations" type="button">Foundations</button>
+            <button class="pill" data-era="symbolic" type="button">Symbolic AI</button>
+            <button class="pill" data-era="deep" type="button">Deep learning</button>
+            <button class="pill" data-era="modern" type="button">Modern AI</button>
           </div>
-        </header>
+          <div class="timeline" id="timeline-list"></div>
+        </div>
+      </section>
 
-        <section class="grid">
-          <article class="panel chat">
-            <h2>Chat</h2>
-            <div id="messages" class="messages"></div>
-            <div id="upload-row" class="upload-row"></div>
-            <form id="chat-form" class="composer">
-              <button id="mic-toggle" class="toggle" type="button" title="Toggle microphone" aria-pressed="false">Mic Off</button>
-              <input id="message" placeholder="Talk or type to WolfBot">
-              <button id="speaker-toggle" class="toggle" type="button" title="Toggle spoken replies" aria-pressed="false">Speaker Off</button>
-              <label class="file-button" title="Attach image or file">
-                +
-                <input id="file" type="file">
-              </label>
-              <button type="submit">Send</button>
+      <section id="courses" class="page" data-page="courses">
+        <div class="section-shell">
+          <div class="section-heading narrow">
+            <p class="eyebrow">Training courses</p>
+            <h1>Choose your learning path</h1>
+            <p>Start with the basics or jump into building. Each course includes a short lesson, a practice activity, and a badge.</p>
+          </div>
+          <div class="path-filters" role="group" aria-label="Course filters">
+            <button class="pill is-active" data-level="all" type="button">All paths</button>
+            <button class="pill" data-level="Beginner" type="button">Beginner</button>
+            <button class="pill" data-level="Intermediate" type="button">Intermediate</button>
+            <button class="pill" data-level="Builder" type="button">Builder</button>
+          </div>
+          <div class="course-grid" id="course-grid"></div>
+        </div>
+      </section>
+
+      <section id="playground" class="page" data-page="playground">
+        <div class="section-shell playground-layout">
+          <div class="playground-main">
+            <p class="eyebrow">AI playground</p>
+            <h1>Test prompts. Compare answers. Learn by trying.</h1>
+            <p>The playground is a safe space to experiment. Pick an activity, write a prompt, and optionally run it against the local WOLF AI node.</p>
+
+            <div class="activity-strip" id="activity-strip"></div>
+
+            <form id="playground-form" class="lab-panel">
+              <label for="activity-select">Activity</label>
+              <select id="activity-select"></select>
+
+              <label for="prompt-input">Your prompt</label>
+              <textarea id="prompt-input" rows="8" placeholder="Example: Explain neural networks like I am a high school student, then give me a real-world analogy."></textarea>
+
+              <div class="prompt-tools">
+                <button class="button ghost" id="improve-prompt" type="button">Improve prompt</button>
+                <button class="button ghost" id="sample-prompt" type="button">Use sample</button>
+                <button class="button primary" id="run-ai" type="submit">Run local AI</button>
+              </div>
+
+              <div class="model-note">
+                <span class="status-dot" id="model-dot"></span>
+                <span id="model-status">Ready to call the WOLF local AI node.</span>
+              </div>
             </form>
-          </article>
+          </div>
 
-          <article class="panel">
-            <h2>Tasks</h2>
-            <form id="task-form" class="task-form">
-              <input id="task-title" placeholder="Task title">
-              <textarea id="task-prompt" placeholder="What should the background worker do?"></textarea>
-              <button type="submit">Add Task</button>
-            </form>
-            <div id="tasks" class="tasks"></div>
-          </article>
-
-          <article class="panel">
-            <h2>Memory</h2>
-            <pre id="memory"></pre>
-          </article>
-
-          <article class="panel">
-            <h2>Workspace</h2>
-            <div class="file-tools">
-              <input id="file-path" value="." placeholder="Workspace path">
-              <button id="load-file" type="button">Open</button>
-              <button id="delete-file" class="danger" type="button">Delete</button>
+          <aside class="playground-side">
+            <div class="lab-panel output-panel">
+              <div class="panel-title">
+                <h2>AI output</h2>
+                <button id="copy-output" type="button">Copy</button>
+              </div>
+              <pre id="ai-output">Choose an activity, write a prompt, then run it.</pre>
             </div>
-            <div id="files" class="files"></div>
-            <textarea id="file-content" class="file-content" placeholder="Open a text file to edit it"></textarea>
-            <button id="save-file" type="button">Save File</button>
-          </article>
-        </section>
+            <div class="lab-panel challenge-panel">
+              <h2>Complete a challenge</h2>
+              <p id="challenge-copy">Finish an activity and mark it complete to earn XP.</p>
+              <button class="button primary full" id="complete-challenge" type="button">Mark complete</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section id="leaderboard" class="page" data-page="leaderboard">
+        <div class="section-shell leaderboard-layout">
+          <div>
+            <p class="eyebrow">Leaderboard</p>
+            <h1>Learn, build, and level up.</h1>
+            <p>Earn XP by completing lessons, finishing challenges, testing prompts, reviewing outputs, and building projects.</p>
+            <div class="profile-editor lab-panel">
+              <label for="display-name">Display name</label>
+              <div class="inline-form">
+                <input id="display-name" placeholder="Your name">
+                <button class="button primary" id="save-name" type="button">Save</button>
+              </div>
+            </div>
+            <div class="badge-list" id="badge-list"></div>
+          </div>
+          <div class="leaderboard-card">
+            <h2>Weekly XP leaders</h2>
+            <div id="leaderboard-list"></div>
+            <p class="muted small">For now this leaderboard is local-demo based. A shared leaderboard can be connected later with login/accounts.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="glossary" class="page" data-page="glossary">
+        <div class="section-shell">
+          <div class="section-heading narrow">
+            <p class="eyebrow">Plain-English glossary</p>
+            <h1>AI terms without jargon</h1>
+            <p>Simple definitions for common words you will see in AI tools, courses, and builder docs.</p>
+          </div>
+          <div class="glossary-grid" id="glossary-grid"></div>
+        </div>
       </section>
     </main>
+
+    <footer class="site-footer">
+      <span>WOLF AI Learning Lab</span>
+      <span>Version 2026.05.06-1</span>
+      <span><a href="workspace.html">Private WolfBot workspace</a></span>
+    </footer>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <script src="app.js"></script>
   </body>
 </html>

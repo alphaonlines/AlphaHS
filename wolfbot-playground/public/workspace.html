@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>WolfBot Private Workspace</title>
+    <link rel="stylesheet" href="workspace.css">
+  </head>
+  <body>
+    <main class="shell">
+      <section id="login" class="login">
+        <div class="release-badge">Early release</div>
+        <h1>WolfBot AI is locked for now.</h1>
+        <p>Public signups are opening soon. If you are approved through the WOLF FD Dashboard, use those same credentials here, or continue automatically if you are already signed in.</p>
+        <button id="wolf-login" type="button">I am already signed into WOLF FD</button>
+        <form id="login-form">
+          <input id="username" name="username" type="text" autocomplete="username" placeholder="Email or early access username">
+          <input id="pin" name="pin" type="password" autocomplete="current-password" placeholder="Password, PIN, or access token">
+          <button type="submit">Enter</button>
+        </form>
+        <p class="hint">Approved WOLF FD users can use the same dashboard login. Early-release PIN/access token remains available for internal testing.</p>
+      </section>
+
+      <section id="app" class="app hidden">
+        <header class="topbar">
+          <div>
+            <h1>WolfBot AI</h1>
+            <p id="status">Loading workspace...</p>
+          </div>
+          <div class="controls">
+            <select id="model-mode" title="Model mode">
+              <option value="hybrid">Hybrid</option>
+              <option value="local">Local</option>
+              <option value="api">API</option>
+            </select>
+            <select id="voice-select" title="Speaker voice">
+              <option value="">Default voice</option>
+            </select>
+            <button id="test-voice" type="button">Test Voice</button>
+            <button id="run-worker" type="button">Run Worker</button>
+          </div>
+        </header>
+
+        <section class="grid">
+          <article class="panel chat">
+            <h2>Chat</h2>
+            <div id="messages" class="messages"></div>
+            <div id="upload-row" class="upload-row"></div>
+            <form id="chat-form" class="composer">
+              <button id="mic-toggle" class="toggle" type="button" title="Toggle microphone" aria-pressed="false">Mic Off</button>
+              <input id="message" placeholder="Talk or type to WolfBot">
+              <button id="speaker-toggle" class="toggle" type="button" title="Toggle spoken replies" aria-pressed="false">Speaker Off</button>
+              <label class="file-button" title="Attach image or file">
+                +
+                <input id="file" type="file">
+              </label>
+              <button type="submit">Send</button>
+            </form>
+          </article>
+
+          <article class="panel">
+            <h2>Tasks</h2>
+            <form id="task-form" class="task-form">
+              <input id="task-title" placeholder="Task title">
+              <textarea id="task-prompt" placeholder="What should the background worker do?"></textarea>
+              <button type="submit">Add Task</button>
+            </form>
+            <div id="tasks" class="tasks"></div>
+          </article>
+
+          <article class="panel">
+            <h2>Memory</h2>
+            <pre id="memory"></pre>
+          </article>
+
+          <article class="panel">
+            <h2>Workspace</h2>
+            <div class="file-tools">
+              <input id="file-path" value="." placeholder="Workspace path">
+              <button id="load-file" type="button">Open</button>
+              <button id="delete-file" class="danger" type="button">Delete</button>
+            </div>
+            <div id="files" class="files"></div>
+            <textarea id="file-content" class="file-content" placeholder="Open a text file to edit it"></textarea>
+            <button id="save-file" type="button">Save File</button>
+          </article>
+        </section>
+      </section>
+    </main>
+    <script src="workspace-app.js"></script>
+  </body>
+</html>
