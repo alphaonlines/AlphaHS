@@ -903,7 +903,7 @@
         wolf.discount
       </a>
       <nav class="nav-links">
-        <a href="#wolf-dashboard">WOLF Dashboard</a>
+        <a href="#email-signup">Email Sign Up</a>
         <a href="https://wolf.discount/AI/" class="wolfbot-nav">Try WOLFbot</a>
         <a href="/marketplace/businesses/">Local Businesses</a>
         <a href="/marketplace/offers/">Exclusive Offers</a>
@@ -972,33 +972,18 @@
   </div>
 
 
-  <!-- WOLF DASHBOARD SIGN-UP ANNOUNCEMENT -->
-  <section class="section dashboard-announcement-section" id="wolf-dashboard">
+  <!-- EMAIL SIGN-UP -->
+  <section class="section dashboard-announcement-section" id="email-signup">
     <div class="wrap">
-      <div class="dashboard-announcement">
-        <div class="dashboard-copy">
-          <span class="dashboard-kicker">Now open for sign up</span>
-          <h2>WOLF Dashboard sign-ups are open.</h2>
-          <p>Bring sales visibility, CRM follow-ups, tasks, AI helpers, and showroom operations into one practical command center for your team.</p>
-          <div class="dashboard-feature-list" aria-label="WOLF Dashboard highlights">
-            <span>📊 Sales visibility</span>
-            <span>✅ Team tasks</span>
-            <span>🤝 CRM follow-ups</span>
-            <span>🐺 AI helpers</span>
-          </div>
-          <div class="dashboard-actions">
-            <a class="btn-primary dashboard-btn" href="/fd/">Sign up for WOLF Dashboard</a>
-            <a class="dashboard-secondary" href="#wolf-dashboard-video">Watch the video</a>
-          </div>
-          <p class="dashboard-note">Request access today and we can help configure the dashboard around your store, team, and workflow.</p>
-        </div>
-        <div class="announcement-video" id="wolf-dashboard-video">
-          <video controls preload="metadata" playsinline>
-            <source src="/assets/videos/wolf-dashboard-launch.mp4" type="video/mp4">
-            Your browser does not support embedded video.
-          </video>
-          <p>Quick look at the WOLF AI/dashboard experience, recorded from MSILaptop.</p>
-        </div>
+      <div class="email-section">
+        <div class="section-label" style="margin-bottom:0.25rem;">Stay in the Loop</div>
+        <h2 class="section-title" style="margin-top:0.4rem;">Get WOLF.discount updates by email.</h2>
+        <p class="section-desc" style="margin-bottom:0;">Join the public email list for new local offers, participating businesses, and community updates. No private FD dashboard access is linked from this page.</p>
+        <form class="email-form" id="emailForm">
+          <input type="email" name="email" placeholder="your@email.com" required />
+          <button type="submit" class="btn-primary">Subscribe</button>
+        </form>
+        <p class="email-status" id="emailStatus" aria-live="polite"></p>
       </div>
     </div>
   </section>
@@ -1078,22 +1063,6 @@
           List Your Business
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
         </a>
-      </div>
-    </div>
-  </section>
-
-  <!-- EMAIL CAPTURE -->
-  <section class="section">
-    <div class="wrap">
-      <div class="email-section">
-        <div class="section-label" style="margin-bottom:0.25rem;">Stay in the Loop</div>
-        <h2 class="section-title" style="margin-top:0.4rem;">Get new offers delivered to your inbox.</h2>
-        <p class="section-desc" style="margin-bottom:0;">No spam. Unsubscribe anytime. We only email when there is something worth sharing.</p>
-        <form class="email-form" id="emailForm">
-          <input type="email" name="email" placeholder="your@email.com" required />
-          <button type="submit" class="btn-primary">Subscribe</button>
-        </form>
-        <p class="email-status" id="emailStatus" aria-live="polite"></p>
       </div>
     </div>
   </section>
