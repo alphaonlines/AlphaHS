@@ -1093,6 +1093,8 @@ Older Running Log entries through 2026-03-05 03:19 EST were moved to `/home/alph
 
 - 2026-05-07 16:10 EDT - Removed the sentence `No private FD dashboard access is linked from this page.` from the public wolf.discount homepage email signup copy. Files: `/home/alphahs/marketplace-api/public/index.html`, deployed `/srv/www/wolf.discount/index.html`, `/home/alphahs/AGENTS.md`. Commands/tests: deployed with `sudo cp`; source/deployed SHA-256 match PASS; grep confirmed the removed phrase is absent from both source and deployed homepage; `git diff --check` PASS.
 
+- 2026-05-07 16:21 EDT - Updated WOLF-FD Smart Calc discount reason detail options and deployed the synced dashboard/standalone release. Files: `/home/alphahs/WOLF-FD/public/tools/smart-pricing-calculator.html`, `/home/alphahs/WOLF-FD/public/smartcalc/index.html`, `/home/alphahs/WOLF-FD/package.json`, `/home/alphahs/WOLF-FD/AGENTS.md`, `/home/alphahs/AGENTS.md`. Changes: Advertised Price sources are now Starburst, Circular, Manager Special, Social Media, Radio, and Newspaper; Competition Match and Other Discount details are blank editable text inputs; Manager Approval changed MS to MH; Vendor Advertisement is limited to Nectar and Tempurpedic. Version: WOLF-FD/Smart Calc `1.5.7.1619`; deployed bundle `assets/index-BQCUnoH3.js`; standalone wrappers synced at root, furnituredistributors, and `/fd/smartcalc/`. Commands/tests: Smart Calc DOM smoke PASS; `git diff --check` PASS; `npm test` PASS (2 files/6 tests); `npm run build` PASS; deployed SHA/version/options checks PASS; FD health PASS (`{"ok":true,"db":1}`).
+
 ## End Guardrail
 
 Read the beginning of this file first before making changes.
