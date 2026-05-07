@@ -1091,6 +1091,8 @@ Older Running Log entries through 2026-03-05 03:19 EST were moved to `/home/alph
 
 - 2026-05-07 15:42 EDT - Added three approved businesses to the live wolf.discount marketplace database. Database: `/home/alphahs/marketplace-api/data/marketplace.sqlite` (`businesses` table). Added/updated slugs: `alphaonlines` (`Alpha OnlineS`, Software & IT, `https://alphaonlines.org/`), `reflect-to-profect` (`Reflect to Profect`, Literature & Music, `https://reflecttoprofect.com/`), and `tailgate-treasures` (`Tailgate Treasures`, Home Art & Decor, `https://tailgatetreasures.shop/`); all marked approved and featured. Commands/tests: Python `sqlite3` idempotent upsert PASS; marketplace health `curl http://127.0.0.1:5060/health` PASS; API list and per-slug detail checks PASS; categories endpoint shows the new categories. Note: shell Node could not load marketplace `better-sqlite3` because installed native module was built for a different Node ABI, so Python SQLite was used for this database update.
 
+- 2026-05-07 16:10 EDT - Removed the sentence `No private FD dashboard access is linked from this page.` from the public wolf.discount homepage email signup copy. Files: `/home/alphahs/marketplace-api/public/index.html`, deployed `/srv/www/wolf.discount/index.html`, `/home/alphahs/AGENTS.md`. Commands/tests: deployed with `sudo cp`; source/deployed SHA-256 match PASS; grep confirmed the removed phrase is absent from both source and deployed homepage; `git diff --check` PASS.
+
 ## End Guardrail
 
 Read the beginning of this file first before making changes.
