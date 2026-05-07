@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Support the Mission - wolf.discount</title>
+  <meta name="description" content="Support wolf.discount's public community marketplace for local businesses and community causes across Eastern North Carolina." />
+  <link rel="stylesheet" href="/styles.css" />
+  <style>
+    body { background: var(--bg); }
+
+    .support-hero {
+      position: relative;
+      overflow: hidden;
+      border-radius: 22px;
+      padding: clamp(2rem, 5vw, 4rem);
+      color: #fff;
+      background:
+        radial-gradient(circle at 18% 18%, rgba(212, 168, 71, 0.24), transparent 34%),
+        radial-gradient(circle at 88% 10%, rgba(200, 98, 42, 0.26), transparent 36%),
+        linear-gradient(135deg, #101a31, #1a2744 52%, #253f61);
+      box-shadow: 0 24px 70px rgba(26, 39, 68, 0.24);
+    }
+
+    .support-hero::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: rgba(255,255,255,0.04);
+      pointer-events: none;
+    }
+
+    .support-hero-content { position: relative; z-index: 1; max-width: 760px; }
+    .support-kicker {
+      display: inline-flex;
+      align-items: center;
+      width: fit-content;
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.18);
+      color: #ffe6b2;
+      font-size: 0.78rem;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .support-hero h1 {
+      margin: 0.85rem 0 0.75rem;
+      font-size: clamp(2rem, 5vw, 3.4rem);
+      line-height: 1;
+      letter-spacing: -0.04em;
+      color: #fff;
+    }
+    .support-hero p {
+      margin: 0;
+      color: rgba(255,255,255,0.82);
+      font-size: 1.06rem;
+      line-height: 1.75;
+      max-width: 62ch;
+    }
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-top: 1.4rem;
+    }
+    .hero-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.85rem 1.2rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid rgba(255,255,255,0.26);
+      background: rgba(255,255,255,0.1);
+      color: #fff;
+      font-weight: 800;
+      font-size: 0.94rem;
+    }
+    .hero-secondary:hover { background: rgba(255,255,255,0.16); }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: clamp(1.25rem, 3vw, 2rem);
+      box-shadow: var(--card-shadow);
+    }
+    .panel h2 {
+      margin: 0 0 0.75rem;
+      font-size: clamp(1.25rem, 2.2vw, 1.8rem);
+      font-weight: 850;
+      color: var(--navy);
+      letter-spacing: -0.02em;
+    }
+    .panel p { margin: 0; color: var(--muted); line-height: 1.75; }
+    .panel p + p { margin-top: 0.75rem; }
+
+    .impact-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+    .impact-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 1.25rem;
+      min-height: 150px;
+      box-shadow: var(--card-shadow);
+    }
+    .impact-card strong {
+      display: block;
+      margin-bottom: 0.45rem;
+      color: var(--navy);
+      font-size: 1rem;
+    }
+    .impact-card p { margin: 0; color: var(--muted); font-size: 0.9rem; line-height: 1.65; }
+
+    .ways-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+    .way-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 1.35rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.8rem;
+      min-height: 220px;
+      box-shadow: var(--card-shadow);
+    }
+    .way-label {
+      width: fit-content;
+      padding: 0.25rem 0.6rem;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-dark);
+      font-size: 0.74rem;
+      font-weight: 850;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .way-card h3 { margin: 0; color: var(--navy); font-size: 1.1rem; line-height: 1.2; }
+    .way-card p { margin: 0; color: var(--muted); font-size: 0.92rem; line-height: 1.65; flex: 1; }
+    .way-card a { width: fit-content; }
+
+    .support-form {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0.75rem;
+      margin-top: 1rem;
+    }
+    .support-form input {
+      min-width: 0;
+      padding: 0.82rem 1rem;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid rgba(200,98,42,0.25);
+      background: #fff;
+      font: inherit;
+      color: var(--text);
+      outline: none;
+    }
+    .support-form input:focus { border-color: var(--accent); }
+    .form-status { min-height: 1.2rem; margin: 0.65rem 0 0; color: var(--accent-dark); font-size: 0.88rem; font-weight: 700; }
+
+    .notice {
+      border-left: 4px solid var(--accent2);
+      background: #fff8e8;
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      padding: 1rem 1.15rem;
+      color: var(--muted);
+      font-size: 0.92rem;
+      line-height: 1.65;
+    }
+
+    @media (max-width: 780px) {
+      .impact-grid, .ways-grid { grid-template-columns: 1fr; }
+      .support-form { grid-template-columns: 1fr; }
+      .support-form button { width: 100%; justify-content: center; }
+    }
+  </style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/">
+      <span class="brand-icon">WF</span>
+      wolf.discount
+    </a>
+    <nav class="nav-links">
+      <a href="/marketplace/businesses/">Local Businesses</a>
+      <a href="/marketplace/offers/">Exclusive Offers</a>
+      <a href="/marketplace/donate/" class="active">Donate</a>
+      <a href="/marketplace/submit/" class="cta-nav">List Your Business</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="page-hero">
+    <div class="wrap">
+      <div class="breadcrumb">
+        <a href="/">wolf.discount</a>
+        <span>/</span>
+        <span>Support the Mission</span>
+      </div>
+    </div>
+  </div>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="support-hero">
+        <div class="support-hero-content">
+          <span class="support-kicker">Community funded, locally focused</span>
+          <h1>Help keep local discovery free for Eastern North Carolina.</h1>
+          <p>wolf.discount is a public marketplace for local offers, local businesses, and community connection. Support helps us keep listings free, improve the platform, and spotlight the people doing good work here at home.</p>
+          <div class="hero-actions">
+            <a class="btn-primary" href="mailto:info@alphaonlines.org?subject=WOLF.discount%20support%20inquiry">Start a Support Conversation</a>
+            <a class="hero-secondary" href="#updates">Join Email Updates</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="padding-top:0;">
+    <div class="wrap">
+      <div class="panel">
+        <div class="section-label">Why It Matters</div>
+        <h2>Small businesses deserve better local visibility.</h2>
+        <p>Advertising can be expensive, noisy, and hard to manage. wolf.discount is designed to give local businesses a simpler public place to be found, share real offers, and stay connected with nearby customers.</p>
+        <p>We are keeping the public marketplace separate from private business dashboards. This page is for community support and public updates only.</p>
+      </div>
+
+      <div class="impact-grid" aria-label="What support helps fund">
+        <div class="impact-card">
+          <strong>Free business listings</strong>
+          <p>Keep the basic marketplace open to local businesses that need visibility without another monthly bill.</p>
+        </div>
+        <div class="impact-card">
+          <strong>Community outreach</strong>
+          <p>Help us highlight causes, events, and local programs across Morehead City, New Bern, Greenville, Havelock, and surrounding communities.</p>
+        </div>
+        <div class="impact-card">
+          <strong>Better public tools</strong>
+          <p>Support improvements to offer discovery, category pages, email updates, and the simple tools customers use to find local value.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="background: var(--bg-warm);">
+    <div class="wrap">
+      <div class="section-label">Ways to Help</div>
+      <h2 class="section-title">Support does not have to start with money.</h2>
+      <p class="section-desc">Choose the path that fits. If you want to contribute directly, we will coordinate the right next step by email.</p>
+
+      <div class="ways-grid">
+        <div class="way-card">
+          <span class="way-label">Business Owners</span>
+          <h3>List your business or share an offer.</h3>
+          <p>Local businesses can join the marketplace and help make wolf.discount useful for customers across Eastern NC.</p>
+          <a class="btn-primary" href="/marketplace/submit/">Get Listed</a>
+        </div>
+        <div class="way-card">
+          <span class="way-label">Sponsors</span>
+          <h3>Support platform costs and local outreach.</h3>
+          <p>Sponsors can help fund hosting, development, business onboarding, and community campaigns.</p>
+          <a class="btn-primary" href="mailto:info@alphaonlines.org?subject=WOLF.discount%20sponsorship">Ask About Sponsorship</a>
+        </div>
+        <div class="way-card">
+          <span class="way-label">Community</span>
+          <h3>Nominate a local cause or program.</h3>
+          <p>Tell us about veteran support, youth programs, school efforts, local events, or neighborhood projects that deserve attention.</p>
+          <a class="btn-ghost" href="mailto:info@alphaonlines.org?subject=Local%20cause%20nomination">Nominate a Cause</a>
+        </div>
+        <div class="way-card">
+          <span class="way-label">Everyone</span>
+          <h3>Share wolf.discount with someone local.</h3>
+          <p>Send the site to a customer, neighbor, nonprofit, or business owner who should know it exists.</p>
+          <a class="btn-ghost" href="/">Visit Homepage</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="updates">
+    <div class="wrap">
+      <div class="panel">
+        <div class="section-label">Email Updates</div>
+        <h2>Get public WOLF.discount updates.</h2>
+        <p>Join the public email list for new local offers, participating businesses, community updates, and support opportunities. No spam, and no private dashboard access is connected to this form.</p>
+        <form class="support-form" id="supportEmailForm">
+          <input type="email" name="email" placeholder="your@email.com" required />
+          <button type="submit" class="btn-primary">Subscribe</button>
+        </form>
+        <p class="form-status" id="supportEmailStatus" aria-live="polite"></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="padding-top:0;">
+    <div class="wrap">
+      <div class="notice">
+        Direct online donations are not processed on this page yet. For sponsorships, contributions, or giving-program questions, email <a href="mailto:info@alphaonlines.org">info@alphaonlines.org</a> and we will follow up with the right path.
+      </div>
+
+      <div style="margin-top:2rem;">
+        <a class="btn-ghost" href="/">
+          Back to Home
+        </a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div>
+      <strong style="font-size:0.95rem;color:var(--navy);">wolf.discount</strong>
+      <p class="footer-copy" style="margin:0.2rem 0 0;">Serving Eastern North Carolina</p>
+    </div>
+    <nav class="footer-links">
+      <a href="/marketplace/businesses/">Businesses</a>
+      <a href="/marketplace/offers/">Offers</a>
+      <a href="/marketplace/donate/">Donate</a>
+      <a href="/marketplace/submit/">List Yours</a>
+      <a href="/privacy/">Privacy</a>
+      <a href="/terms/">Terms</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+  const API = '/marketplace/api';
+  const form = document.getElementById('supportEmailForm');
+  const status = document.getElementById('supportEmailStatus');
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const email = form.email.value.trim();
+    status.textContent = 'Subscribing...';
+
+    try {
+      const res = await fetch(`${API}/subscribers`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        status.textContent = 'Subscribed. Thanks for supporting local.';
+        form.reset();
+      } else {
+        status.textContent = data.error || 'Something went wrong. Try again.';
+      }
+    } catch {
+      status.textContent = 'Could not connect. Try again later.';
+    }
+  });
+</script>
+</body>
+</html>

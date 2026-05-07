@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>List Your Business — wolf.discount</title>
+  <meta name="description" content="Get your local business listed on wolf.discount — completely free." />
+  <link rel="stylesheet" href="/styles.css" />
+  <style>
+    .submit-hero {
+      background: radial-gradient(ellipse at 15% 0%, rgba(212,168,71,0.15) 0%, transparent 50%),
+                  radial-gradient(ellipse at 85% 10%, rgba(200,98,42,0.1) 0%, transparent 50%),
+                  var(--bg);
+      padding: 2.5rem 0 2rem;
+    }
+    .submit-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.5fr;
+      gap: 2.5rem;
+      align-items: start;
+    }
+    .submit-info-card {
+      background: var(--navy);
+      border-radius: var(--radius);
+      padding: 1.75rem;
+      color: #fff;
+    }
+    .submit-info-card h2 { margin: 0 0 1rem; font-size: 1.3rem; font-weight: 800; }
+    .submit-info-card p { margin: 0 0 1.25rem; color: rgba(255,255,255,0.7); font-size: 0.9rem; }
+    .submit-checklist { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
+    .submit-checklist li {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.65rem;
+      font-size: 0.88rem;
+      color: rgba(255,255,255,0.85);
+    }
+    .submit-checklist li svg { flex-shrink: 0; margin-top: 2px; color: var(--accent2); }
+    .submit-form-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 2rem;
+    }
+    .submit-form-card h1 { margin: 0 0 0.25rem; font-size: clamp(1.4rem, 2.5vw, 1.8rem); font-weight: 800; color: var(--navy); }
+    .submit-form-card > p { margin: 0 0 1.5rem; color: var(--muted); font-size: 0.9rem; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    @media (max-width: 760px) {
+      .submit-grid { grid-template-columns: 1fr; }
+      .form-row { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/">
+      <span class="brand-icon">WF</span>
+      wolf.discount
+    </a>
+    <nav class="nav-links">
+      <a href="/marketplace/businesses/">Local Businesses</a>
+      <a href="/marketplace/offers/">Exclusive Offers</a>
+      <a href="/marketplace/donate/">Donate</a>
+      <a href="/marketplace/submit/" class="active cta-nav">List Your Business</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="submit-hero">
+    <div class="wrap">
+      <div class="breadcrumb">
+        <a href="/">wolf.discount</a>
+        <span>/</span>
+        <span>List Your Business</span>
+      </div>
+    </div>
+  </div>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="submit-grid">
+        <div class="submit-info-card">
+          <h2>Get listed on wolf.discount</h2>
+          <p>Reach customers across Eastern North Carolina — completely free. We review all submissions within a few business days.</p>
+          <ul class="submit-checklist">
+            <li>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+              100% free — no fees, no commissions
+            </li>
+            <li>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+              Reach customers across Eastern NC
+            </li>
+            <li>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+              Your own business page on wolf.discount
+            </li>
+            <li>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+              Post exclusive offers for the community
+            </li>
+            <li>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+              Review within a few business days
+            </li>
+          </ul>
+        </div>
+
+        <div class="submit-form-card">
+          <h1>Business Submission</h1>
+          <p>Fill out the form below. We'll review your submission and get back to you within a few business days.</p>
+
+          <div id="submitAlert" style="display:none;margin-bottom:1rem;"></div>
+
+          <form id="submitForm" class="form-grid">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="business_name">Business Name *</label>
+                <input id="business_name" name="business_name" type="text" placeholder="Your Business Name" required />
+              </div>
+              <div class="form-group">
+                <label for="contact_name">Contact Name</label>
+                <input id="contact_name" name="contact_name" type="text" placeholder="Your Full Name" />
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="contact_email">Contact Email *</label>
+                <input id="contact_email" name="contact_email" type="email" placeholder="you@example.com" required />
+              </div>
+              <div class="form-group">
+                <label for="contact_phone">Phone Number</label>
+                <input id="contact_phone" name="contact_phone" type="tel" placeholder="(252) 555-0000" />
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="category">Business Category *</label>
+                <select id="category" name="category" required>
+                  <option value="">Select a category</option>
+                  <option>Furniture</option>
+                  <option>Wellness</option>
+                  <option>Dining</option>
+                  <option>Services</option>
+                  <option>Retail</option>
+                  <option>Automotive</option>
+                  <option>Health</option>
+                  <option>General</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="website">Website</label>
+                <input id="website" name="website" type="url" placeholder="https://yourbusiness.com" />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="address">Street Address</label>
+              <input id="address" name="address" type="text" placeholder="123 Main St" />
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="city">City</label>
+                <input id="city" name="city" type="text" placeholder="New Bern" />
+              </div>
+              <div class="form-group">
+                <label for="state">State</label>
+                <input id="state" name="state" type="text" value="NC" maxlength="2" />
+              </div>
+              <div class="form-group">
+                <label for="zip">ZIP Code</label>
+                <input id="zip" name="zip" type="text" placeholder="28562" maxlength="10" />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="offer_idea">Do you have an exclusive offer for the community?</label>
+              <input id="offer_idea" name="offer_idea" type="text" placeholder="e.g. 10% off for wolf.discount visitors" />
+              <span class="hint">If you have an offer idea, let us know. Approved businesses can post exclusive offers for free.</span>
+            </div>
+
+            <div class="form-group">
+              <label for="message">Anything else you'd like us to know?</label>
+              <textarea id="message" name="message" placeholder="Tell us more about your business or any questions you have..."></textarea>
+            </div>
+
+            <div>
+              <button type="submit" class="btn-primary" id="submitBtn">Submit for Review</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div>
+      <strong style="font-size:0.95rem;color:var(--navy);">wolf.discount</strong>
+      <p class="footer-copy" style="margin:0.2rem 0 0;">Serving Eastern North Carolina</p>
+    </div>
+    <nav class="footer-links">
+      <a href="/marketplace/businesses/">Businesses</a>
+      <a href="/marketplace/offers/">Offers</a>
+      <a href="/marketplace/donate/">Donate</a>
+      <a href="/privacy/">Privacy</a>
+      <a href="/terms/">Terms</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+  const API = '/marketplace/api';
+
+  document.getElementById('submitForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('submitBtn');
+    const alert = document.getElementById('submitAlert');
+    const form = e.target;
+
+    const data = {
+      business_name: form.business_name.value.trim(),
+      contact_name: form.contact_name.value.trim(),
+      contact_email: form.contact_email.value.trim(),
+      contact_phone: form.contact_phone.value.trim(),
+      category: form.category.value,
+      address: form.address.value.trim(),
+      city: form.city.value.trim(),
+      state: form.state.value.trim(),
+      zip: form.zip.value.trim(),
+      website: form.website.value.trim(),
+      offer_idea: form.offer_idea.value.trim(),
+      message: form.message.value.trim(),
+    };
+
+    btn.disabled = true;
+    btn.textContent = 'Submitting...';
+    alert.style.display = 'none';
+
+    try {
+      const res = await fetch(`${API}/submissions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+      const result = await res.json();
+
+      if (res.ok) {
+        alert.className = 'alert alert-success';
+        alert.textContent = `Submitted! We'll review your business and be in touch at ${data.contact_email} within a few business days.`;
+        alert.style.display = 'block';
+        form.reset();
+        form.state.value = 'NC';
+      } else {
+        alert.className = 'alert alert-error';
+        alert.textContent = result.error || 'Something went wrong. Please try again.';
+        alert.style.display = 'block';
+      }
+    } catch {
+      alert.className = 'alert alert-error';
+      alert.textContent = 'Could not connect. Please try again later.';
+      alert.style.display = 'block';
+    }
+
+    btn.disabled = false;
+    btn.textContent = 'Submit for Review';
+  });
+</script>
+</body>
+</html>

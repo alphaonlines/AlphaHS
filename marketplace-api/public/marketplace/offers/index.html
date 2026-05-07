@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Exclusive Offers — wolf.discount</title>
+  <meta name="description" content="Browse exclusive deals and offers from local businesses in Eastern North Carolina." />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/">
+      <span class="brand-icon">WF</span>
+      wolf.discount
+    </a>
+    <nav class="nav-links">
+      <a href="/marketplace/businesses/">Local Businesses</a>
+      <a href="/marketplace/offers/" class="active">Exclusive Offers</a>
+      <a href="/marketplace/donate/">Donate</a>
+      <a href="/marketplace/submit/" class="cta-nav">List Your Business</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="page-hero">
+    <div class="wrap">
+      <div class="breadcrumb">
+        <a href="/">wolf.discount</a>
+        <span>/</span>
+        <span>Exclusive Offers</span>
+      </div>
+      <div class="section-label">Active Deals</div>
+      <h1 class="section-title" style="margin-top:0.4rem;">Exclusive Offers from Local Businesses</h1>
+      <p class="section-desc">Current deals and discounts from businesses across Eastern NC. Updated regularly — no login required.</p>
+    </div>
+  </div>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="search-bar">
+        <input type="text" id="searchInput" placeholder="Search offers by headline or business..." />
+      </div>
+      <div class="filter-bar" id="filterBar">
+        <button class="filter-btn active" data-category="">All Categories</button>
+      </div>
+      <div class="offers-grid" id="offersGrid">
+        <div class="offer-card skeleton" style="height:160px;"></div>
+        <div class="offer-card skeleton" style="height:160px;"></div>
+        <div class="offer-card skeleton" style="height:160px;"></div>
+      </div>
+      <div class="empty-state" id="emptyState" style="display:none;">
+        <h3>No offers found</h3>
+        <p>Check back soon — new deals are added regularly.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="background:var(--bg-warm);">
+    <div class="wrap" style="text-align:center;">
+      <h2 style="margin:0 0 0.75rem;font-size:clamp(1.3rem,2.5vw,2rem);font-weight:800;color:var(--navy);">Want to know when new offers drop?</h2>
+      <p style="color:var(--muted);max-width:50ch;margin:0 auto 1.25rem;">Subscribe for email alerts and be the first to know about new exclusive deals from local businesses.</p>
+      <a class="btn-primary" href="/">Subscribe for Alerts</a>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div>
+      <strong style="font-size:0.95rem;color:var(--navy);">wolf.discount</strong>
+      <p class="footer-copy" style="margin:0.2rem 0 0;">Serving Eastern North Carolina</p>
+    </div>
+    <nav class="footer-links">
+      <a href="/marketplace/businesses/">Businesses</a>
+      <a href="/marketplace/offers/">Offers</a>
+      <a href="/marketplace/donate/">Donate</a>
+      <a href="/marketplace/submit/">List Yours</a>
+      <a href="/privacy/">Privacy</a>
+      <a href="/terms/">Terms</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+  const API = '/marketplace/api';
+  let allOffers = [];
+
+  function formatDate(dateStr) {
+    if (!dateStr) return '';
+    return new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  function renderOffers(offers) {
+    const grid = document.getElementById('offersGrid');
+    const empty = document.getElementById('emptyState');
+    if (!offers || !offers.length) {
+      grid.innerHTML = '';
+      empty.style.display = 'block';
+      return;
+    }
+    empty.style.display = 'none';
+    grid.innerHTML = offers.map(o => `
+      <div class="offer-card">
+        <span class="offer-discount${o.discount && o.discount.toLowerCase().includes('free') ? ' green' : ''}">${o.discount || 'Special Offer'}</span>
+        <h3>${o.headline}</h3>
+        <p>${o.description || ''}</p>
+        <div class="offer-meta">
+          <a class="offer-business" href="/marketplace/businesses/${o.business_slug}/" style="text-decoration:none;color:var(--muted);font-weight:600;font-size:0.78rem;">
+            ${o.business_name}
+          </a>
+          ${o.expires_at ? `<span class="offer-expires">Expires ${formatDate(o.expires_at)}</span>` : ''}
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function filterOffers() {
+    const q = document.getElementById('searchInput').value.toLowerCase();
+    const cat = document.querySelector('.filter-btn.active')?.dataset.category || '';
+    const now = new Date();
+    const filtered = allOffers.filter(o => {
+      const matchQ = !q || o.headline.toLowerCase().includes(q) || (o.description || '').toLowerCase().includes(q) || (o.business_name || '').toLowerCase().includes(q);
+      const matchCat = !cat || o.business_category === cat;
+      return matchQ && matchCat;
+    });
+    renderOffers(filtered);
+  }
+
+  document.getElementById('searchInput').addEventListener('input', filterOffers);
+  document.getElementById('filterBar').addEventListener('click', (e) => {
+    const btn = e.target.closest('.filter-btn');
+    if (!btn) return;
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    filterOffers();
+  });
+
+  async function init() {
+    const offers = await fetch(`${API}/offers`).then(r => r.json()).catch(() => []);
+    allOffers = offers;
+
+    const categories = [...new Set(offers.map(o => o.business_category).filter(Boolean))].sort();
+    const filterBar = document.getElementById('filterBar');
+    filterBar.innerHTML = '<button class="filter-btn active" data-category="">All Categories</button>' +
+      categories.map(c => `<button class="filter-btn" data-category="${c}">${c}</button>`).join('');
+
+    renderOffers(offers);
+  }
+
+  init();
+</script>
+</body>
+</html>
