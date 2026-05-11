@@ -1123,7 +1123,19 @@
         padding: 18px;
       }
     }
-  </style>
+
+    .hermes-status-dot { display:inline-block; width:10px; height:10px; border-radius:999px; margin-right:8px; background:#f59e0b; }
+    .hermes-status-online { background:#16a34a; }
+    .hermes-status-offline, .hermes-status-revoked { background:#dc2626; }
+    .hermes-task-output { white-space: pre-wrap; max-height: 240px; overflow:auto; background: rgba(15,23,42,.05); border-radius: 12px; padding: 12px; }
+    .hermes-copy-box { width:100%; min-height:92px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .hermes-agent-card { min-height: 220px; }
+    .hermes-agent-card small { display:block; color: var(--muted); margin-top:4px; }
+    .hermes-card-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+    .hermes-card-actions button { padding: 7px 10px; font-size: 0.82rem; }
+    .hermes-mini-list { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+    .hermes-pill { display:inline-flex; align-items:center; border:1px solid rgba(100,116,139,.25); border-radius:999px; padding:2px 8px; color:var(--muted); font-size:.78rem; }
+    </style>
 </head>
 <body data-theme="light">
   <div class="container">
@@ -1229,6 +1241,7 @@
             <a href="#ops-logs">Logs</a>
             <a href="#ops-services">Services</a>
             <a href="#ops-usage">Details</a>
+            <a href="/admin/hermes" data-admin-view="hermes">Hermes Agent</a>
           </nav>
 
           <div class="ops-rail-footer">
@@ -1434,6 +1447,50 @@
                 </div>
               </div>
             </details>
+          </section>
+
+
+          <section id="ops-hermes" class="ops-section ops-card">
+            <div class="section-header">
+              <div>
+                <p class="ops-eyebrow">Agent command center</p>
+                <h2>Hermes Agents</h2>
+                <p class="subtle">Monitor connected Hermes workers, enroll outbound relay clients, check WireGuard readiness, and assign durable tasks.</p>
+              </div>
+              <button id="hermes-refresh-button" class="button-secondary" type="button">Refresh</button>
+            </div>
+            <div id="hermes-agent-grid" class="ops-kpi-grid"></div>
+            <div class="ops-two-col" style="margin-top: 18px;">
+              <div class="ops-card">
+                <h3>Assign task</h3>
+                <form id="hermes-task-form">
+                  <label class="field"><span>Agent</span><select id="hermes-agent-select" required></select></label>
+                  <label class="field"><span>Priority</span><select id="hermes-task-priority"><option value="normal">Normal</option><option value="high">High</option><option value="low">Low</option></select></label>
+                  <label class="field"><span>Tags</span><input id="hermes-task-tags" placeholder="research,deploy" /></label>
+                  <label class="field"><span>Task</span><textarea id="hermes-task-prompt" rows="7" required placeholder="Tell this agent what to work on..."></textarea></label>
+                  <div class="hermes-mini-list">
+                    <button class="button-secondary" type="button" data-hermes-template="inventory">Inventory</button>
+                    <button class="button-secondary" type="button" data-hermes-template="wireguard">WireGuard status</button>
+                    <button class="button-secondary" type="button" data-hermes-template="summarize">Project summary</button>
+                  </div>
+                  <button class="button-primary" id="hermes-task-submit" type="submit">Send task</button>
+                </form>
+              </div>
+              <div class="ops-card">
+                <h3>Add outbound relay agent</h3>
+                <form id="hermes-pairing-form">
+                  <label class="field"><span>Display name</span><input id="hermes-pair-name" required placeholder="Shop PC" /></label>
+                  <label class="field"><span>Role / notes</span><input id="hermes-pair-role" placeholder="remote worker" /></label>
+                  <label class="field"><span>Tags</span><input id="hermes-pair-tags" placeholder="linux,gpu" /></label>
+                  <button class="button-secondary" type="submit">Generate pairing command</button>
+                </form>
+                <div id="hermes-pairing-result" class="info-box" style="margin-top: 12px;" hidden></div>
+              </div>
+            </div>
+            <div class="ops-card" style="margin-top:18px;">
+              <h3>Recent tasks</h3>
+              <div id="hermes-task-list"></div>
+            </div>
           </section>
 
           <section id="ops-usage" class="ops-section">
@@ -1645,7 +1702,7 @@
     </section>
 
     <footer class="footer-note">
-      Wolf Admin v0.5.1.1948 · Powered by:
+      Wolf Admin v0.5.3.1952 · Powered by:
       <a href="https://wolf.discount" target="_blank" rel="noopener noreferrer">WOLF.discount</a>
     </footer>
   </div>
@@ -1673,6 +1730,9 @@
       adminPerformanceTimer: null,
       adminUsersTimer: null,
       currentLogService: '',
+      hermesAgents: [],
+      hermesTasks: [],
+      hermesTimer: null,
       socket: null,
       isAdminRoute: window.location.pathname.startsWith('/admin'),
       apiPrefix: window.location.pathname.startsWith('/admin') ? '/admin' : ''
@@ -2214,12 +2274,114 @@
         : '<tr><td colspan="4">No login history captured yet.</td></tr>';
     }
 
+
+    async function loadHermesAgents(refresh = false) {
+      const payload = await fetchJson(apiUrl(refresh ? '/api/admin/hermes/agents/refresh' : '/api/admin/hermes/agents'), { method: refresh ? 'POST' : 'GET' });
+      state.hermesAgents = payload.agents || [];
+      renderHermesAgents();
+    }
+
+    async function loadHermesTasks() {
+      const payload = await fetchJson(apiUrl('/api/admin/hermes/tasks?limit=50&status=all'));
+      state.hermesTasks = payload.tasks || [];
+      renderHermesTasks();
+    }
+
+    function renderHermesAgents() {
+      const grid = document.getElementById('hermes-agent-grid');
+      const select = document.getElementById('hermes-agent-select');
+      if (!grid || !select) return;
+      grid.innerHTML = state.hermesAgents.length ? state.hermesAgents.map((agent) => {
+        const status = agent.revokedAt ? 'revoked' : (agent.status || agent.health || 'unknown');
+        const dotClass = status === 'online' || status === 'busy' ? 'hermes-status-online' : status === 'offline' || status === 'revoked' ? 'hermes-status-offline' : '';
+        const wg = agent.wireguard || {};
+        const network = agent.network || {};
+        const wgLabel = wg.installed ? ((wg.interfaces || []).length ? `active: ${(wg.interfaces || []).map((i) => i.name).join(', ')}` : 'installed, no active tunnel') : 'not installed';
+        const ips = (network.localIps || []).slice(0, 3).join(', ');
+        const caps = (agent.capabilities || []).slice(0, 4).map((cap) => `<span class="hermes-pill">${escapeHtml(cap)}</span>`).join('');
+        return `<article class="ops-kpi hermes-agent-card"><span><i class="hermes-status-dot ${dotClass}"></i>${escapeHtml(status)} · ${escapeHtml(agent.connectionMode || 'direct')}</span><strong>${escapeHtml(agent.displayName || agent.name || agent.id)}</strong><small>${escapeHtml(agent.role || '')}</small><small>Host: ${escapeHtml(agent.host || agent.hostname || 'relay')}</small><small>Last seen: ${formatDateTime(agent.lastSeenAt)}</small><small>Last poll: ${formatDateTime(agent.lastPollAt)}</small><small>VPN: ${escapeHtml(wgLabel)}</small><small>IPs: ${escapeHtml(ips || agent.serverObservedIp || 'pending')}</small><small>Models: ${escapeHtml((agent.models || []).slice(0,3).join(', ') || 'pending')}</small><small>Active tasks: ${Number(agent.activeTaskCount || 0)}</small>${caps ? `<div class="hermes-mini-list">${caps}</div>` : ''}${agent.lastError ? `<small>Error: ${escapeHtml(agent.lastError)}</small>` : ''}</article>`;
+      }).join('') : '<div class="info-box">No Hermes agents are configured yet.</div>';
+      const current = select.value;
+      select.innerHTML = state.hermesAgents.filter((agent) => agent.enabled && !agent.revokedAt).map((agent) => `<option value="${escapeHtml(agent.id)}">${escapeHtml(agent.displayName || agent.name || agent.id)} · ${escapeHtml(agent.connectionMode || 'direct')} · ${escapeHtml(agent.status || agent.health || 'unknown')}</option>`).join('');
+      if (current && state.hermesAgents.some((agent) => agent.id === current)) select.value = current;
+    }
+
+    function renderHermesTasks() {
+      const list = document.getElementById('hermes-task-list');
+      if (!list) return;
+      list.innerHTML = state.hermesTasks.length ? state.hermesTasks.map((task) => {
+        const output = task.responseText || task.errorText || '';
+        const canCancel = ['queued','claimed','running'].includes(task.status);
+        return `<article class="info-box" style="margin-bottom:12px;"><strong>${escapeHtml(task.status)} · ${escapeHtml(task.targetAgentId)} · ${escapeHtml(task.priority || 'normal')}</strong><div class="subtle">${formatDateTime(task.createdAt)} by ${escapeHtml(task.createdByEmail || '')}</div><p>${escapeHtml(task.promptPreview || '')}</p>${output ? `<pre class="hermes-task-output">${escapeHtml(output.slice(0, 4000))}</pre>` : ''}${canCancel ? `<div class="hermes-card-actions"><button class="button-secondary" type="button" data-hermes-cancel="${escapeHtml(task.taskUuid || task.uuid)}">Cancel</button></div>` : ''}</article>`;
+      }).join('') : '<div class="info-box">No dashboard-assigned Hermes tasks yet.</div>';
+    }
+
+    async function cancelHermesTask(uuid) {
+      if (!uuid) return;
+      try {
+        await fetchJson(apiUrl(`/api/admin/hermes/tasks/${encodeURIComponent(uuid)}/cancel`), { method: 'POST' });
+        showFlash(`Hermes task cancelled: ${uuid}`, 'info');
+        await loadHermesTasks();
+      } catch (error) { showFlash(error.message, 'error'); }
+    }
+
+    function applyHermesTemplate(type) {
+      const box = document.getElementById('hermes-task-prompt');
+      if (!box) return;
+      const templates = {
+        inventory: 'Report your current hostname, OS, Hermes version, reachable local IPs, whether WireGuard is installed/active, and any blockers. Do not print secrets.',
+        wireguard: 'Check WireGuard readiness on this machine: installed tools, active interfaces, local tunnel IPs, whether UDP/VPN seems blocked, and exact next steps. Do not print private keys.',
+        summarize: 'Summarize the current project work you know about on this machine: completed items, in-progress work, blockers, and next recommended tasks. Include file paths/URLs only when useful.'
+      };
+      box.value = templates[type] || box.value;
+      box.focus();
+    }
+
+    async function submitHermesTask(event) {
+      event.preventDefault();
+      const button = document.getElementById('hermes-task-submit');
+      button.disabled = true;
+      try {
+        const payload = await fetchJson(apiUrl('/api/admin/hermes/tasks'), { method: 'POST', body: JSON.stringify({ agentId: document.getElementById('hermes-agent-select').value, prompt: document.getElementById('hermes-task-prompt').value, priority: document.getElementById('hermes-task-priority').value, tags: document.getElementById('hermes-task-tags').value.split(',').map((tag) => tag.trim()).filter(Boolean) }) });
+        showFlash(`Hermes task queued: ${payload.task?.taskUuid || payload.task?.uuid}`, 'info');
+        document.getElementById('hermes-task-prompt').value = '';
+        await loadHermesTasks();
+      } catch (error) { showFlash(error.message, 'error'); } finally { button.disabled = false; }
+    }
+
+    async function submitHermesPairing(event) {
+      event.preventDefault();
+      try {
+        const payload = await fetchJson(apiUrl('/api/admin/hermes/agents/pairing-code'), { method: 'POST', body: JSON.stringify({ displayName: document.getElementById('hermes-pair-name').value, role: document.getElementById('hermes-pair-role').value, tags: document.getElementById('hermes-pair-tags').value.split(',').map((tag) => tag.trim()).filter(Boolean) }) });
+        const result = document.getElementById('hermes-pairing-result');
+        result.hidden = false;
+        result.innerHTML = `<strong>Pairing command (shown once, expires ${escapeHtml(formatDateTime(payload.pairing.expiresAt))})</strong><textarea class="hermes-copy-box" readonly>${escapeHtml(payload.pairing.linuxCommand)}</textarea><p class="subtle">Run this on the remote machine. It installs/updates the roster client, pairs outbound over HTTPS, and starts a user service when systemd is available. Do not paste this command into logs or chat after generation.</p>`;
+      } catch (error) { showFlash(error.message, 'error'); }
+    }
+
+    function startHermesAdmin() {
+      document.querySelectorAll('[data-hermes-template]').forEach((button) => { if (!button.dataset.bound) { button.dataset.bound = '1'; button.addEventListener('click', () => applyHermesTemplate(button.dataset.hermesTemplate)); } });
+      const taskList = document.getElementById('hermes-task-list');
+      if (taskList && !taskList.dataset.bound) { taskList.dataset.bound = '1'; taskList.addEventListener('click', (event) => { const btn = event.target.closest('[data-hermes-cancel]'); if (btn) cancelHermesTask(btn.dataset.hermesCancel); }); }
+      const refreshButton = document.getElementById('hermes-refresh-button');
+      if (refreshButton && !refreshButton.dataset.bound) { refreshButton.dataset.bound = '1'; refreshButton.addEventListener('click', () => loadHermesAgents(true).then(loadHermesTasks).catch((error) => showFlash(error.message, 'error'))); }
+      const taskForm = document.getElementById('hermes-task-form');
+      if (taskForm && !taskForm.dataset.bound) { taskForm.dataset.bound = '1'; taskForm.addEventListener('submit', submitHermesTask); }
+      const pairingForm = document.getElementById('hermes-pairing-form');
+      if (pairingForm && !pairingForm.dataset.bound) { pairingForm.dataset.bound = '1'; pairingForm.addEventListener('submit', submitHermesPairing); }
+      loadHermesAgents().catch((error) => showFlash(error.message, 'error'));
+      loadHermesTasks().catch((error) => showFlash(error.message, 'error'));
+      if (!state.hermesTimer) state.hermesTimer = window.setInterval(() => { loadHermesAgents().catch(() => {}); loadHermesTasks().catch(() => {}); }, 8000);
+      if (window.location.pathname.endsWith('/hermes')) document.getElementById('ops-hermes')?.scrollIntoView({ block: 'start' });
+    }
+
     function startAdmin() {
       if (!state.adminStarted) {
         fetchAdminOverview();
         fetchAdminPerformance();
         fetchAdminServices();
         fetchAdminUsersActivity();
+        startHermesAdmin();
         state.adminOverviewTimer = window.setInterval(fetchAdminOverview, 30000);
         state.adminPerformanceTimer = window.setInterval(fetchAdminPerformance, 60000);
         state.adminServicesTimer = window.setInterval(fetchAdminServices, 10000);
@@ -2245,6 +2407,10 @@
       if (state.adminUsersTimer) {
         window.clearInterval(state.adminUsersTimer);
         state.adminUsersTimer = null;
+      }
+      if (state.hermesTimer) {
+        window.clearInterval(state.hermesTimer);
+        state.hermesTimer = null;
       }
       state.adminStarted = false;
     }

@@ -13,6 +13,7 @@ const Database = require('better-sqlite3');
 const { OAuth2Client } = require('google-auth-library');
 const si = require('systeminformation');
 const { monitorEventLoopDelay } = require('perf_hooks');
+const { installHermesDashboard } = require('./hermes-dashboard');
 
 const PORT = process.env.PORT || 9999;
 const ADMIN_BASE_PATH = process.env.ADMIN_BASE_PATH || '/admin';
@@ -592,6 +593,7 @@ app.use((req, _res, next) => {
     req.url.startsWith(`${ADMIN_BASE_PATH}/api/`) ||
     req.url.startsWith(`${ADMIN_BASE_PATH}/auth/`)
   ) {
+    req.wolfAdminPrefixed = true;
     req.url = req.url.slice(ADMIN_BASE_PATH.length) || '/';
   }
   next();
@@ -991,12 +993,7 @@ app.post('/api/admin/client-performance', requireSuperUser, (req, res) => {
 
 app.get('/api/admin/services', requireSuperUser, async (_req, res) => {
   try {
-    const { exec } = require('child_process');
-    const { promisify } = require('util');
-    const execAsync = promisify(exec);
-
-    const { stdout } = await execAsync('pm2 jlist');
-    const processes = JSON.parse(stdout);
+    const processes = await listPm2Processes();
 
     res.json({
       ok: true,
@@ -1017,33 +1014,30 @@ app.get('/api/admin/services', requireSuperUser, async (_req, res) => {
 });
 
 app.post('/api/admin/services/:name/restart', requireSuperUser, async (req, res) => {
-  const { name } = req.params;
+  const name = normalizePm2ServiceName(req.params.name);
+  if (!name) return res.status(400).json({ error: 'Invalid service name.' });
   try {
-    const { exec } = require('child_process');
-    const { promisify } = require('util');
-    const execAsync = promisify(exec);
-
-    await execAsync(`pm2 restart ${name}`);
+    await assertPm2ServiceExists(name);
+    await runCommand('pm2', ['restart', name], 30000);
     res.json({ ok: true, message: `Service ${name} restarted.` });
   } catch (error) {
+    const status = error.code === 'SERVICE_NOT_FOUND' ? 404 : 500;
     console.error(`Error restarting ${name}:`, error);
-    res.status(500).json({ error: `Failed to restart ${name}.` });
+    res.status(status).json({ error: status === 404 ? 'Service not found.' : `Failed to restart ${name}.` });
   }
 });
 
 app.get('/api/admin/services/:name/logs', requireSuperUser, async (req, res) => {
-  const { name } = req.params;
+  const name = normalizePm2ServiceName(req.params.name);
+  if (!name) return res.status(400).json({ error: 'Invalid service name.' });
   try {
-    const { exec } = require('child_process');
-    const { promisify } = require('util');
-    const execAsync = promisify(exec);
-
-    // Get last 100 lines of logs
-    const { stdout } = await execAsync(`pm2 logs ${name} --lines 100 --nostream --raw`);
+    await assertPm2ServiceExists(name);
+    const stdout = await runCommand('pm2', ['logs', name, '--lines', '100', '--nostream', '--raw'], 30000);
     res.json({ ok: true, logs: stdout });
   } catch (error) {
+    const status = error.code === 'SERVICE_NOT_FOUND' ? 404 : 500;
     console.error(`Error fetching logs for ${name}:`, error);
-    res.status(500).json({ error: `Failed to fetch logs for ${name}.` });
+    res.status(status).json({ error: status === 404 ? 'Service not found.' : `Failed to fetch logs for ${name}.` });
   }
 });
 
@@ -1096,6 +1090,8 @@ app.get('/api/admin/events', requireSuperUser, (req, res) => {
   });
 });
 
+installHermesDashboard({ app, db, requireSuperUser, rootDir: __dirname });
+
 app.get('/api/local-monitor', requireLocalRequest, async (_req, res) => {
   try {
     const [stats, monitorMeta, fleet] = await Promise.all([
@@ -1145,7 +1141,8 @@ app.get('/health', (req, res) => {
   });
 });
 
-app.use(express.static(__dirname));
+// Only expose explicit public assets. Never serve the app root, source files, .env, or data/*.sqlite.
+app.use('/public', express.static(path.join(__dirname, 'public'), { dotfiles: 'deny', index: false }));
 
 io.on('connection', (socket) => {
   console.log('Approved client connected:', socket.request.session.user.email);
@@ -2240,6 +2237,25 @@ function parseDockerStatsLine(line, psById) {
     netTxBytes,
     pids: nullableInteger(parsed.PIDs)
   };
+}
+
+async function listPm2Processes() {
+  const stdout = await runCommand('pm2', ['jlist'], 10000);
+  return JSON.parse(stdout || '[]');
+}
+
+function normalizePm2ServiceName(name) {
+  const cleaned = String(name || '').trim();
+  return /^[a-zA-Z0-9_.:-]{1,80}$/.test(cleaned) ? cleaned : null;
+}
+
+async function assertPm2ServiceExists(name) {
+  const processes = await listPm2Processes();
+  if (!processes.some((p) => p.name === name)) {
+    const error = new Error('Service not found.');
+    error.code = 'SERVICE_NOT_FOUND';
+    throw error;
+  }
 }
 
 function runCommand(command, args, timeout = 10000) {
