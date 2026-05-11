@@ -1118,6 +1118,12 @@ Older Running Log entries through 2026-03-05 03:19 EST were moved to `/home/alph
 
 - 2026-05-11 14:46 EDT: Updated WOLF Admin Hermes control plane to v0.5.3.1953. Added public /admin/hermes/connect request-access command flow, admin join-request approve/deny queue, agent-generated token-hash approval, and verified relay heartbeat/task/result integration without logging secrets.
 - 2026-05-11 14:54 EDT: Ran WOLF Admin Hermes client end-to-end test for v0.5.3.1953 using a temporary fake Hermes CLI: public request-access, admin approval, heartbeat, task poll, Hermes command execution, and result post all passed; no credentials logged.
+### 2026-05-11 17:10 EDT — WOLF Admin remote-agent role routing update
+- Updated `/home/alphahs/web/hermes-dashboard.js` direct-agent defaults so the old direct `kali` seed is a disabled `Kali legacy stub`; active Callie routing remains the relay agent `kali-2`.
+- Bumped WOLF Admin visible/package version to `0.5.3.1954` in `/home/alphahs/web/package.json` and `/home/alphahs/web/index.html`.
+- Updated live SQLite agent metadata: `fd7-hermes` role `furniture-distributors`; `kali-2` display `Callie` role `it-security`.
+- Verified syntax with `node --check hermes-dashboard.js`, `node --check server.js`, `python3 -m py_compile public/hermes/hermes_roster_client.py`, and `bash -n public/hermes/install.sh`; restarted `pm2` process `wolf-admin`; health check OK; `/admin/hermes` contains version `0.5.3.1954`.
+
 ## End Guardrail
 
 Read the beginning of this file first before making changes.

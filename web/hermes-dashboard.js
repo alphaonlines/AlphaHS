@@ -397,7 +397,7 @@ function installHermesDashboard({ app, db, requireSuperUser, rootDir }) {
   function ensureColumn(table, name, type) { const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name); if (!cols.includes(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`); }
   function directAgents() {
     const defaults = [
-      { id: 'kali', name: 'Kali', role: 'Anthony local Hermes workstation', host: '192.168.4.177', enabled: true, apiKeyEnv: 'HERMES_AGENT_KALI_API_KEY' },
+      { id: 'kali', name: 'Kali legacy stub', role: 'Legacy direct Hermes stub - use Callie relay', host: '192.168.4.177', enabled: false, apiKeyEnv: 'HERMES_AGENT_KALI_API_KEY' },
       { id: 'alphahs2', name: 'alphahs2 Hermes', role: 'Hot backup mirror / secondary worker', host: '192.168.4.111', enabled: true, apiKeyEnv: 'HERMES_AGENT_ALPHAHS2_API_KEY' }
     ].map((a) => ({ ...a, baseUrl: `http://${a.host}:8642/v1`, healthUrl: `http://${a.host}:8642/health` }));
     if (!process.env.HERMES_AGENTS_JSON) return defaults;
