@@ -65,3 +65,11 @@ Verification:
 - Browser JSON must not include token hashes, raw tokens after the pairing response, private keys, OAuth secrets, API keys, cookies, or `.env` contents.
 - Do not add arbitrary shell execution as an MVP feature.
 - WireGuard private keys must remain on the machine that owns them.
+
+## v0.5.3.1953 remote-join streamlining
+
+- The protected Hermes admin panel now shows both a one-time pairing command and a no-auth request-access command.
+- Public remote-agent connect page: `https://wolf.discount/admin/hermes/connect`.
+- Remote nodes can run `install.sh --request-access --name <agent>` to create a pending join request without Google auth.
+- Admins approve/deny pending join requests from `/admin/hermes`; approval creates the relay agent from an agent-generated token hash, so the plaintext relay token remains only on the remote node.
+- After approval, the client saves its config, heartbeats, polls tasks, executes them through `hermes chat -Q -q`, and posts redacted results.

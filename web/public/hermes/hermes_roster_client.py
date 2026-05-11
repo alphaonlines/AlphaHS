@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import argparse, json, os, platform, re, shutil, socket, subprocess, sys, time, urllib.request, urllib.error
+import argparse, hashlib, json, os, platform, re, secrets, shutil, socket, subprocess, sys, time, urllib.request, urllib.error
 from pathlib import Path
 
 BASE = Path.home() / '.hermes' / 'roster-client'
@@ -114,6 +114,12 @@ def normalize_server_url(server):
         raise RuntimeError('Server URL must use https://. Set WOLF_HERMES_ALLOW_INSECURE_HTTP=1 only for trusted local development.')
     return server
 
+def new_agent_token():
+    return secrets.token_urlsafe(32)
+
+def sha256_hex(value):
+    return hashlib.sha256(str(value).encode()).hexdigest()
+
 def pair(args):
     server = normalize_server_url(args.server)
     payload = {
@@ -137,6 +143,68 @@ def pair(args):
     }
     save_config(cfg)
     print('Paired agent:', out['agentId'], 'approved:', out.get('approved'))
+
+def request_access(args):
+    server = normalize_server_url(args.server)
+    display_name = args.display_name or args.name or socket.gethostname()
+    agent_token = new_agent_token()
+    payload = {
+        'displayName': display_name,
+        'role': args.role or 'request-access relay agent',
+        'tags': [x.strip() for x in (args.tags or '').split(',') if x.strip()],
+        'agentTokenHash': sha256_hex(agent_token),
+        'agentTokenLastFour': agent_token[-4:],
+        'systemInfo': system_info(),
+        'networkInfo': local_ips(),
+        'wireguardStatus': wireguard_status(),
+        'capabilities': capabilities(),
+    }
+    out = req('POST', server + '/api/hermes/join-requests', payload, timeout=30)
+    pending = {
+        'server_url': server,
+        'request_id': out['requestId'],
+        'request_token': out['requestToken'],
+        'agent_token': agent_token,
+        'display_name': display_name,
+        'poll_interval_seconds': int(out.get('pollIntervalSeconds') or 5),
+        'heartbeat_interval_seconds': 30,
+        'hermes_command': payload['systemInfo'].get('hermesCommand') or find_hermes(),
+        'task_timeout_seconds': 3600,
+        'pending_join_request': True,
+    }
+    save_config(pending)
+    print('Join request submitted:', out['requestId'])
+    if args.wait:
+        wait_for_approval(args, pending)
+    else:
+        print('Waiting for admin approval. Poll with: hermes_roster_client.py wait')
+
+def wait_for_approval(args, c=None):
+    c = c or load_config()
+    deadline = time.time() + int(getattr(args, 'timeout', 1800) or 1800)
+    while True:
+        out = req('POST', c['server_url'] + '/api/hermes/join-requests/' + c['request_id'] + '/status', {'requestToken': c['request_token']}, timeout=30)
+        status = out.get('status')
+        if status == 'approved':
+            cfg = {
+                'server_url': c['server_url'],
+                'agent_id': out['agentId'],
+                'agent_token': c['agent_token'],
+                'display_name': c.get('display_name') or socket.gethostname(),
+                'poll_interval_seconds': int(out.get('pollIntervalSeconds') or 5),
+                'heartbeat_interval_seconds': int(out.get('heartbeatIntervalSeconds') or 30),
+                'hermes_command': c.get('hermes_command') or find_hermes(),
+                'task_timeout_seconds': int(c.get('task_timeout_seconds', 3600)),
+            }
+            save_config(cfg)
+            heartbeat_once(cfg)
+            print('Approved and paired agent:', out['agentId'])
+            return
+        if status in ('denied','expired'):
+            raise SystemExit('Join request ' + status + '.')
+        if time.time() >= deadline:
+            raise SystemExit('Timed out waiting for approval. The join request is still pending unless it expired.')
+        time.sleep(int(c.get('poll_interval_seconds', 5)))
 
 def heartbeat_once(c, status='online'):
     req('POST', c['server_url'] + '/api/hermes/agents/' + c['agent_id'] + '/heartbeat', {
@@ -205,11 +273,23 @@ def main():
     sp.add_argument('--pair-code', required=True)
     sp.add_argument('--display-name')
     sp.add_argument('--name')
+    rp = sub.add_parser('request')
+    rp.add_argument('--server', required=True)
+    rp.add_argument('--display-name')
+    rp.add_argument('--name')
+    rp.add_argument('--role')
+    rp.add_argument('--tags', default='')
+    rp.add_argument('--wait', action='store_true')
+    rp.add_argument('--timeout', type=int, default=1800)
+    wp = sub.add_parser('wait')
+    wp.add_argument('--timeout', type=int, default=1800)
     sub.add_parser('run')
     sub.add_parser('status')
     sub.add_parser('heartbeat')
     a = p.parse_args()
     if a.cmd == 'pair': pair(a)
+    elif a.cmd == 'request': request_access(a)
+    elif a.cmd == 'wait': wait_for_approval(a)
     elif a.cmd == 'run': run(a)
     elif a.cmd == 'heartbeat': heartbeat_once(load_config()); print('heartbeat ok')
     elif a.cmd == 'status': status(a)

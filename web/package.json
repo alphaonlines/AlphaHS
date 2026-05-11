@@ -1,6 +1,6 @@
 {
   "name": "wolf-server-dashboard",
-  "version": "0.5.3.1952",
+  "version": "0.5.3.1953",
   "description": "Real-time server monitoring dashboard for WOLF",
   "main": "server.js",
   "scripts": {

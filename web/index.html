@@ -1485,7 +1485,18 @@
                   <button class="button-secondary" type="submit">Generate pairing command</button>
                 </form>
                 <div id="hermes-pairing-result" class="info-box" style="margin-top: 12px;" hidden></div>
+                <div class="info-box" style="margin-top: 12px;">
+                  <strong>No Google auth on the remote PC?</strong>
+                  <p class="subtle">Send this request-access command to FD7 or any remote Hermes node. It asks for approval, waits, then registers and starts polling tasks after you approve it here.</p>
+                  <textarea id="hermes-request-command" class="hermes-copy-box" readonly></textarea>
+                  <div class="hermes-card-actions"><button class="button-secondary" type="button" data-copy-target="hermes-request-command">Copy request-access command</button><a class="button-secondary" href="/admin/hermes/connect" target="_blank" rel="noopener">Open public connect page</a></div>
+                </div>
               </div>
+            </div>
+            <div class="ops-card" style="margin-top:18px;">
+              <h3>Pending join requests</h3>
+              <p class="subtle">Remote agents can request access without Google auth. Approving one creates a relay token from the agent-supplied hash; the plaintext token never leaves that remote machine.</p>
+              <div id="hermes-join-request-list"></div>
             </div>
             <div class="ops-card" style="margin-top:18px;">
               <h3>Recent tasks</h3>
@@ -1702,7 +1713,7 @@
     </section>
 
     <footer class="footer-note">
-      Wolf Admin v0.5.3.1952 · Powered by:
+      Wolf Admin v0.5.3.1953 · Powered by:
       <a href="https://wolf.discount" target="_blank" rel="noopener noreferrer">WOLF.discount</a>
     </footer>
   </div>
@@ -1732,6 +1743,7 @@
       currentLogService: '',
       hermesAgents: [],
       hermesTasks: [],
+      hermesJoinRequests: [],
       hermesTimer: null,
       socket: null,
       isAdminRoute: window.location.pathname.startsWith('/admin'),
@@ -2287,6 +2299,12 @@
       renderHermesTasks();
     }
 
+    async function loadHermesJoinRequests() {
+      const payload = await fetchJson(apiUrl('/api/admin/hermes/join-requests?limit=50'));
+      state.hermesJoinRequests = payload.requests || [];
+      renderHermesJoinRequests();
+    }
+
     function renderHermesAgents() {
       const grid = document.getElementById('hermes-agent-grid');
       const select = document.getElementById('hermes-agent-select');
@@ -2304,6 +2322,34 @@
       const current = select.value;
       select.innerHTML = state.hermesAgents.filter((agent) => agent.enabled && !agent.revokedAt).map((agent) => `<option value="${escapeHtml(agent.id)}">${escapeHtml(agent.displayName || agent.name || agent.id)} · ${escapeHtml(agent.connectionMode || 'direct')} · ${escapeHtml(agent.status || agent.health || 'unknown')}</option>`).join('');
       if (current && state.hermesAgents.some((agent) => agent.id === current)) select.value = current;
+    }
+
+    function renderHermesJoinRequests() {
+      const list = document.getElementById('hermes-join-request-list');
+      if (!list) return;
+      const items = state.hermesJoinRequests || [];
+      list.innerHTML = items.length ? items.map((request) => {
+        const canApprove = request.status === 'pending';
+        const ips = ((request.network && request.network.localIps) || []).slice(0,3).join(', ');
+        return `<article class="info-box" style="margin-bottom:12px;"><strong>${escapeHtml(request.status)} · ${escapeHtml(request.displayName || request.requestId)}</strong><div class="subtle">Requested ${formatDateTime(request.createdAt)} · expires ${formatDateTime(request.expiresAt)}</div><p>${escapeHtml(request.role || '')}</p><small>Host: ${escapeHtml(request.systemInfo?.hostname || '')} · IPs: ${escapeHtml(ips || request.requestedIp || '')} · token ending: ${escapeHtml(request.tokenLastFour || 'n/a')}</small>${canApprove ? `<div class="hermes-card-actions"><button class="button-primary" type="button" data-hermes-approve-request="${escapeHtml(request.requestId)}">Approve</button><button class="button-secondary" type="button" data-hermes-deny-request="${escapeHtml(request.requestId)}">Deny</button></div>` : request.agentId ? `<div class="subtle">Agent: ${escapeHtml(request.agentId)}</div>` : ''}</article>`;
+      }).join('') : '<div class="info-box">No pending Hermes join requests.</div>';
+    }
+
+    async function approveHermesJoinRequest(requestId) {
+      try {
+        const payload = await fetchJson(apiUrl(`/api/admin/hermes/join-requests/${encodeURIComponent(requestId)}/approve`), { method: 'POST' });
+        showFlash(`Hermes join approved: ${payload.agent?.id || payload.request?.agentId || requestId}`, 'info');
+        await loadHermesAgents(true);
+        await loadHermesJoinRequests();
+      } catch (error) { showFlash(error.message, 'error'); }
+    }
+
+    async function denyHermesJoinRequest(requestId) {
+      try {
+        await fetchJson(apiUrl(`/api/admin/hermes/join-requests/${encodeURIComponent(requestId)}/deny`), { method: 'POST' });
+        showFlash(`Hermes join denied: ${requestId}`, 'info');
+        await loadHermesJoinRequests();
+      } catch (error) { showFlash(error.message, 'error'); }
     }
 
     function renderHermesTasks() {
@@ -2349,20 +2395,50 @@
       } catch (error) { showFlash(error.message, 'error'); } finally { button.disabled = false; }
     }
 
+    function shellQuoteBrowser(value) {
+      return `'${String(value || '').replace(/'/g, `'\''`)}'`;
+    }
+
+    function updateHermesRequestCommand() {
+      const box = document.getElementById('hermes-request-command');
+      if (!box) return;
+      const server = `${window.location.origin}${state.apiPrefix || '/admin'}`.replace(/\/+$/, '');
+      const name = document.getElementById('hermes-pair-name')?.value || 'FD7-Hermes';
+      box.value = `curl -fsSL ${server}/api/hermes/bootstrap/install.sh | bash -s -- --server ${shellQuoteBrowser(server)} --request-access --name ${shellQuoteBrowser(name)}`;
+    }
+
+    async function copyTextFromTarget(targetId) {
+      const target = document.getElementById(targetId);
+      if (!target) return;
+      const text = target.value || target.textContent || '';
+      target.focus?.();
+      target.select?.();
+      try { await navigator.clipboard.writeText(text); }
+      catch (_error) { document.execCommand('copy'); }
+      showFlash('Copied command to clipboard.', 'info');
+    }
+
     async function submitHermesPairing(event) {
       event.preventDefault();
       try {
         const payload = await fetchJson(apiUrl('/api/admin/hermes/agents/pairing-code'), { method: 'POST', body: JSON.stringify({ displayName: document.getElementById('hermes-pair-name').value, role: document.getElementById('hermes-pair-role').value, tags: document.getElementById('hermes-pair-tags').value.split(',').map((tag) => tag.trim()).filter(Boolean) }) });
         const result = document.getElementById('hermes-pairing-result');
         result.hidden = false;
-        result.innerHTML = `<strong>Pairing command (shown once, expires ${escapeHtml(formatDateTime(payload.pairing.expiresAt))})</strong><textarea class="hermes-copy-box" readonly>${escapeHtml(payload.pairing.linuxCommand)}</textarea><p class="subtle">Run this on the remote machine. It installs/updates the roster client, pairs outbound over HTTPS, and starts a user service when systemd is available. Do not paste this command into logs or chat after generation.</p>`;
+        result.innerHTML = `<strong>Pairing command (shown once, expires ${escapeHtml(formatDateTime(payload.pairing.expiresAt))})</strong><textarea id="hermes-pairing-command" class="hermes-copy-box" readonly>${escapeHtml(payload.pairing.linuxCommand)}</textarea><div class="hermes-card-actions"><button class="button-secondary" type="button" data-copy-target="hermes-pairing-command">Copy pairing command</button></div><p class="subtle">Run this on the remote machine. It installs/updates the roster client, pairs outbound over HTTPS, starts a user service when systemd is available, heartbeats, polls tasks, executes them with Hermes, and posts redacted results. Do not paste this generated code into logs or chat after generation.</p>`;
+        result.querySelectorAll('[data-copy-target]').forEach((button) => button.addEventListener('click', () => copyTextFromTarget(button.dataset.copyTarget)));
       } catch (error) { showFlash(error.message, 'error'); }
     }
 
     function startHermesAdmin() {
       document.querySelectorAll('[data-hermes-template]').forEach((button) => { if (!button.dataset.bound) { button.dataset.bound = '1'; button.addEventListener('click', () => applyHermesTemplate(button.dataset.hermesTemplate)); } });
+      updateHermesRequestCommand();
+      const pairName = document.getElementById('hermes-pair-name');
+      if (pairName && !pairName.dataset.requestCommandBound) { pairName.dataset.requestCommandBound = '1'; pairName.addEventListener('input', updateHermesRequestCommand); }
       const taskList = document.getElementById('hermes-task-list');
       if (taskList && !taskList.dataset.bound) { taskList.dataset.bound = '1'; taskList.addEventListener('click', (event) => { const btn = event.target.closest('[data-hermes-cancel]'); if (btn) cancelHermesTask(btn.dataset.hermesCancel); }); }
+      const joinList = document.getElementById('hermes-join-request-list');
+      if (joinList && !joinList.dataset.bound) { joinList.dataset.bound = '1'; joinList.addEventListener('click', (event) => { const approve = event.target.closest('[data-hermes-approve-request]'); const deny = event.target.closest('[data-hermes-deny-request]'); if (approve) approveHermesJoinRequest(approve.dataset.hermesApproveRequest); if (deny) denyHermesJoinRequest(deny.dataset.hermesDenyRequest); }); }
+      document.querySelectorAll('[data-copy-target]').forEach((button) => { if (!button.dataset.bound) { button.dataset.bound = '1'; button.addEventListener('click', () => copyTextFromTarget(button.dataset.copyTarget)); } });
       const refreshButton = document.getElementById('hermes-refresh-button');
       if (refreshButton && !refreshButton.dataset.bound) { refreshButton.dataset.bound = '1'; refreshButton.addEventListener('click', () => loadHermesAgents(true).then(loadHermesTasks).catch((error) => showFlash(error.message, 'error'))); }
       const taskForm = document.getElementById('hermes-task-form');
@@ -2371,7 +2447,8 @@
       if (pairingForm && !pairingForm.dataset.bound) { pairingForm.dataset.bound = '1'; pairingForm.addEventListener('submit', submitHermesPairing); }
       loadHermesAgents().catch((error) => showFlash(error.message, 'error'));
       loadHermesTasks().catch((error) => showFlash(error.message, 'error'));
-      if (!state.hermesTimer) state.hermesTimer = window.setInterval(() => { loadHermesAgents().catch(() => {}); loadHermesTasks().catch(() => {}); }, 8000);
+      loadHermesJoinRequests().catch((error) => showFlash(error.message, 'error'));
+      if (!state.hermesTimer) state.hermesTimer = window.setInterval(() => { loadHermesAgents().catch(() => {}); loadHermesTasks().catch(() => {}); loadHermesJoinRequests().catch(() => {}); }, 8000);
       if (window.location.pathname.endsWith('/hermes')) document.getElementById('ops-hermes')?.scrollIntoView({ block: 'start' });
     }
 
