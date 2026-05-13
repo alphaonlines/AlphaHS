@@ -1162,6 +1162,11 @@ Older Running Log entries through 2026-03-05 03:19 EST were moved to `/home/alph
 - Bumped WOLF Admin visible/package version to `0.5.3.1958` across `/home/alphahs/web/index.html`, `/home/alphahs/web/admin-landing.html`, `/home/alphahs/web/hermes-admin.html`, and `/home/alphahs/web/package.json`.
 - Verification completed: `node --check server.js`, `node --check hermes-dashboard.js`, `python3 -m py_compile public/hermes/hermes_roster_client.py`, `bash -n public/hermes/install.sh`, extracted inline JS for `index.html`, `admin-landing.html`, and `hermes-admin.html` with `node --check`, restarted `pm2` process `wolf-admin`, health OK, live `/admin` and `/admin/hermes` show `Wolf Admin v0.5.3.1958` and `anthony@furnituredistributors.net` without exposing private content, protected API returned `401`, direct private file returned `404`, and browser console had no errors.
 
+### 2026-05-13 19:50 EDT - WOLF Admin Kali2 Hermes approval
+- Approved the active public Hermes join request for `Kali2` from hostname `kali2`; WOLF Admin created relay agent ID `kali2` without printing or committing any token values.
+- Verified the new agent heartbeated and polled after approval, then queued a safe connection-test task to `kali2`; task `task_13fed1e9-2515-499a-b95a-a9cc09118f3d` was claimed, ran, and completed with the expected `Kali2 Hermes connection test passed` response.
+- Existing `kali-2` / `Callie` relay remained present; no cleanup or renaming was performed in this step.
+
 ## End Guardrail
 
 Read the beginning of this file first before making changes.
