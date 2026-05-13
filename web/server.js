@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
+const https = require('https');
 const os = require('os');
 const { execFile } = require('child_process');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
@@ -17,6 +18,10 @@ const { installHermesDashboard } = require('./hermes-dashboard');
 
 const PORT = process.env.PORT || 9999;
 const ADMIN_BASE_PATH = process.env.ADMIN_BASE_PATH || '/admin';
+const AGENT_HUB_INTERNAL_URL = (process.env.AGENT_HUB_INTERNAL_URL || 'http://192.168.4.111:8787').replace(/\/+$/, '');
+const AGENT_HUB_PUBLIC_PATH = (process.env.AGENT_HUB_PUBLIC_PATH || `${ADMIN_BASE_PATH}/agent-hub`).replace(/\/+$/, '');
+const AGENT_HUB_OWNER_EMAIL = normalizeEmail(process.env.AGENT_HUB_OWNER_EMAIL || 'anthony@furnituredistributors.net');
+const AGENT_HUB_ADMIN_TOKEN = process.env.AGENT_HUB_ADMIN_TOKEN || '';
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
 const ALLOWED_GOOGLE_DOMAIN = (process.env.ALLOWED_GOOGLE_DOMAIN || 'furnituredistributors.net').toLowerCase();
 const REQUEST_SLOW_MS = Number(process.env.REQUEST_SLOW_MS || 1200);
@@ -33,6 +38,16 @@ const SUPER_USER_EMAILS = new Set(
     .filter(Boolean)
 );
 const SESSION_SECRET = process.env.SESSION_SECRET || 'wolf-dashboard-dev-secret-change-me';
+const HOP_BY_HOP_HEADERS = new Set([
+  'connection',
+  'keep-alive',
+  'proxy-authenticate',
+  'proxy-authorization',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade'
+]);
 const DEFAULT_WORKSPACE_NAME = 'Furniture Distributors';
 const DEFAULT_PROJECTS = [
   {
@@ -670,6 +685,8 @@ app.use((req, res, next) => {
 
   next();
 });
+
+app.use(AGENT_HUB_PUBLIC_PATH, requireAgentHubOwner, proxyAgentHub);
 
 io.use((socket, next) => {
   sessionMiddleware(socket.request, {}, (error) => {
@@ -2404,6 +2421,171 @@ function toSessionUser(user) {
     requestedAt: user.requested_at,
     approvedAt: user.approved_at
   };
+}
+
+function requireAgentHubOwner(req, res, next) {
+  const email = normalizeEmail(req.session?.user?.email);
+
+  if (!email) {
+    return res.redirect(303, `${ADMIN_BASE_PATH}?agentHub=1`);
+  }
+
+  if (email !== AGENT_HUB_OWNER_EMAIL || req.session.user.status !== 'approved') {
+    return res.status(403).type('text/plain').send('Agent Hub access is limited to Anthony at Furniture Distributors.');
+  }
+
+  next();
+}
+
+function proxyAgentHub(req, res) {
+  if (!AGENT_HUB_ADMIN_TOKEN) {
+    return res.status(503).type('text/plain').send('Agent Hub proxy is missing its upstream token.');
+  }
+
+  let upstreamUrl;
+  try {
+    upstreamUrl = new URL(req.url || '/', `${AGENT_HUB_INTERNAL_URL}/`);
+  } catch (_error) {
+    return res.status(502).json({ error: 'Invalid Agent Hub upstream URL.' });
+  }
+
+  const headers = agentHubProxyRequestHeaders(req, upstreamUrl);
+  const parsedBody = agentHubParsedRequestBody(req, headers);
+  const transport = upstreamUrl.protocol === 'https:' ? https : http;
+  const upstreamRequest = transport.request(
+    {
+      protocol: upstreamUrl.protocol,
+      hostname: upstreamUrl.hostname,
+      port: upstreamUrl.port,
+      method: req.method,
+      path: `${upstreamUrl.pathname}${upstreamUrl.search}`,
+      headers,
+      timeout: 60000
+    },
+    (upstreamResponse) => {
+      const responseHeaders = agentHubProxyResponseHeaders(upstreamResponse.headers);
+      const statusCode = upstreamResponse.statusCode || 502;
+      const contentType = String(upstreamResponse.headers['content-type'] || '');
+
+      if (/text\/html/i.test(contentType)) {
+        const chunks = [];
+        upstreamResponse.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+        upstreamResponse.on('end', () => {
+          const html = Buffer.concat(chunks).toString('utf8');
+          const rewritten = rewriteAgentHubHtml(html);
+          res.writeHead(statusCode, {
+            ...responseHeaders,
+            'content-length': Buffer.byteLength(rewritten)
+          });
+          res.end(rewritten);
+        });
+        return;
+      }
+
+      res.writeHead(statusCode, responseHeaders);
+      upstreamResponse.pipe(res);
+    }
+  );
+
+  upstreamRequest.on('timeout', () => {
+    upstreamRequest.destroy(new Error('Agent Hub upstream timeout.'));
+  });
+  upstreamRequest.on('error', (error) => {
+    if (!res.headersSent) {
+      res.status(502).json({ error: 'Agent Hub is not reachable from WOLF right now.' });
+    } else {
+      res.end();
+    }
+    console.error('Agent Hub proxy error:', error.message);
+  });
+
+  if (parsedBody) {
+    upstreamRequest.end(parsedBody);
+    return;
+  }
+
+  req.pipe(upstreamRequest);
+}
+
+function agentHubProxyRequestHeaders(req, upstreamUrl) {
+  const headers = {};
+
+  for (const [name, value] of Object.entries(req.headers)) {
+    const key = name.toLowerCase();
+    if (HOP_BY_HOP_HEADERS.has(key) || key === 'host' || key === 'cookie' || key === 'content-length') {
+      continue;
+    }
+    headers[name] = value;
+  }
+
+  headers.host = upstreamUrl.host;
+  headers.cookie = `agent_hub_session=${safeCookieValue(AGENT_HUB_ADMIN_TOKEN)}`;
+  headers['x-forwarded-host'] = req.get('host') || '';
+  headers['x-forwarded-proto'] = req.protocol;
+  headers['x-forwarded-prefix'] = AGENT_HUB_PUBLIC_PATH;
+
+  return headers;
+}
+
+function agentHubParsedRequestBody(req, headers) {
+  const contentType = String(req.headers['content-type'] || '');
+  if (!/application\/json/i.test(contentType) || req.body === undefined) {
+    return null;
+  }
+
+  const body = Buffer.from(JSON.stringify(req.body));
+  headers['content-type'] = contentType;
+  headers['content-length'] = body.length;
+  return body;
+}
+
+function agentHubProxyResponseHeaders(upstreamHeaders) {
+  const headers = {};
+
+  for (const [name, value] of Object.entries(upstreamHeaders)) {
+    const key = name.toLowerCase();
+    if (HOP_BY_HOP_HEADERS.has(key) || key === 'content-length' || key === 'set-cookie') {
+      continue;
+    }
+    if (key === 'location') {
+      headers[name] = rewriteAgentHubLocation(String(value || ''));
+      continue;
+    }
+    headers[name] = value;
+  }
+
+  headers['cache-control'] = 'no-store';
+  return headers;
+}
+
+function rewriteAgentHubHtml(html) {
+  return html.replace(/\b(href|src|action)=(["'])\/(?!\/)/gi, (_match, attr, quote) => {
+    return `${attr}=${quote}${AGENT_HUB_PUBLIC_PATH}/`;
+  });
+}
+
+function rewriteAgentHubLocation(location) {
+  if (!location) return location;
+
+  if (location.startsWith('/')) {
+    return `${AGENT_HUB_PUBLIC_PATH}${location === '/' ? '/' : location}`;
+  }
+
+  try {
+    const upstream = new URL(AGENT_HUB_INTERNAL_URL);
+    const parsed = new URL(location);
+    if (parsed.origin === upstream.origin) {
+      return `${AGENT_HUB_PUBLIC_PATH}${parsed.pathname}${parsed.search}${parsed.hash}`;
+    }
+  } catch (_error) {
+    return location;
+  }
+
+  return location;
+}
+
+function safeCookieValue(value) {
+  return String(value || '').replace(/[;\r\n]/g, '');
 }
 
 function upsertGoogleUser(payload) {

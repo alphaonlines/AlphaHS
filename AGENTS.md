@@ -1124,6 +1124,26 @@ Older Running Log entries through 2026-03-05 03:19 EST were moved to `/home/alph
 - Updated live SQLite agent metadata: `fd7-hermes` role `furniture-distributors`; `kali-2` display `Callie` role `it-security`.
 - Verified syntax with `node --check hermes-dashboard.js`, `node --check server.js`, `python3 -m py_compile public/hermes/hermes_roster_client.py`, and `bash -n public/hermes/install.sh`; restarted `pm2` process `wolf-admin`; health check OK; `/admin/hermes` contains version `0.5.3.1954`.
 
+
+### 2026-05-11 18:59 EDT — EZPro WOLF-FD backend report automation
+- Installed backend EZPro sequential report runner at /home/alphahs/.hermes/scripts/ezpro_wolf_fd_reports.py; protected secret file at /home/alphahs/.hermes/secrets/ezpro-fd.env remains chmod 600 and secrets were not printed.
+- Added alphahs user crontab block to run sales then item/top-items sequentially at 06:00 for yesterday and 18:00 for today; both import together through WOLF-FD importer with a lock to avoid overlap.
+- Backfilled/imported May 1-2 and May 4-11, 2026; May 3 reported no sales results; May 10 had already been imported.
+- Verification: python compile passed; crontab block listed; DB coverage checked for 2026-05-01 through 2026-05-11 without printing customer rows.
+
+
+### 2026-05-11 19:15 EDT — EZPro 2026 missing-day backfill
+- Queried WOLF-FD upload coverage using the same range logic as `/api/import/coverage-months`; 2026 missing days were sales: 2026-05-03 and items: 2026-02-01 through 2026-02-04 plus 2026-05-03.
+- Updated `/home/alphahs/.hermes/scripts/ezpro_wolf_fd_reports.py` so EZPro `No Results` days write zero-row sales/items coverage markers instead of staying visible as upload gaps.
+- Ran the missing dates one day at a time: 2026-02-01, 2026-02-02, 2026-02-03, 2026-02-04, 2026-05-03. EZPro returned no sales results for each; zero-row coverage markers were inserted with no customer rows and no secrets printed.
+- Verification: 2026 WOLF-FD missing sales count 0, missing item count 0, union missing count 0.
+
+
+### 2026-05-13 18:30 EDT — WOLF Admin mission-control version sync
+- Synced the WOLF Admin mission-control/admin page update to version `0.5.3.1955`, following the existing WOLF Admin `0.5.3.1952` -> `0.5.3.1953` -> `0.5.3.1954` last-component increment convention.
+- Files/version sources: `/home/alphahs/web/package.json` and `/home/alphahs/web/index.html` now show `Wolf Admin v0.5.3.1955`; admin source remains under `/home/alphahs/web` with PM2 process `wolf-admin`.
+- Verification completed: `node --check server.js`, `node --check hermes-dashboard.js`, `python3 -m py_compile public/hermes/hermes_roster_client.py`, `bash -n public/hermes/install.sh`, extracted inline `index.html` script parsed with `node --check`, restarted `pm2` process `wolf-admin`, health check OK, and local/public `/admin` both contain `Wolf Admin v0.5.3.1955` with no old `0.5.3.1954` footer.
+
 ## End Guardrail
 
 Read the beginning of this file first before making changes.
