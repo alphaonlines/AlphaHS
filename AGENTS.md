@@ -1151,6 +1151,12 @@ Older Running Log entries through 2026-03-05 03:19 EST were moved to `/home/alph
 - Bumped WOLF Admin visible/package version to `0.5.3.1956`; touched `/home/alphahs/web/server.js`, `/home/alphahs/web/index.html`, `/home/alphahs/web/admin-landing.html`, and `/home/alphahs/web/package.json`.
 - Verification completed: `node --check server.js`, `node --check hermes-dashboard.js`, `python3 -m py_compile public/hermes/hermes_roster_client.py`, `bash -n public/hermes/install.sh`, extracted inline JS from both HTML files with `node --check`, restarted `pm2` process `wolf-admin`, health OK, unauthenticated local/public `/admin` shows only the clean Google sign-in shell at `Wolf Admin v0.5.3.1956`, private landing markup is not exposed before auth, unauthenticated `/admin/api/admin/overview` returns `401`, `/admin-landing.html` returns `404`, and browser console showed no errors.
 
+
+### 2026-05-13 19:13 EDT - WOLF Admin Hermes tab
+- Added the first private admin tab for Hermes while keeping `/admin` minimal: `/admin` now links to `/admin/hermes`, and the new `web/hermes-admin.html` page shows connected Hermes agents, a connect-new-Hermes panel, and pending approval actions.
+- Preserved the trust boundary: unauthenticated `/admin/hermes` serves the Google sign-in shell, public `/admin/hermes/connect` exposes only the request-access command, protected Hermes APIs still return `401` without admin auth, and `web/hermes-admin.html` is not directly served.
+- Bumped WOLF Admin to `0.5.3.1957`, restarted `pm2` process `wolf-admin`, verified health OK, local/public `/admin` version/login shell, local/public `/admin/hermes` unauthenticated login shell, generic public connect page, syntax checks for server/frontend/bootstrap/client files, and browser console with no errors.
+
 ## End Guardrail
 
 Read the beginning of this file first before making changes.

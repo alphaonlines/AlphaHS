@@ -24,6 +24,9 @@
     dd { margin: 4px 0 0; }
     button { appearance: none; border: 1px solid rgba(125, 211, 252, 0.42); background: rgba(125, 211, 252, 0.12); color: var(--text); border-radius: 999px; padding: 10px 16px; font-weight: 900; cursor: pointer; }
     button:hover { background: rgba(125, 211, 252, 0.2); }
+    .tabs { display: flex; gap: 10px; flex-wrap: wrap; }
+    .tab { display: inline-flex; align-items: center; border: 1px solid rgba(125, 211, 252, 0.36); background: rgba(125, 211, 252, 0.1); color: var(--text); border-radius: 999px; padding: 10px 16px; font-weight: 900; text-decoration: none; }
+    .tab.active, .tab:hover { background: rgba(125, 211, 252, 0.22); }
     footer { margin-top: 24px; color: rgba(148, 163, 184, 0.76); text-align: center; font-size: 0.9rem; }
     a { color: var(--accent); }
     @media (max-width: 760px) { header { display: grid; } .grid { grid-template-columns: 1fr; } .pill { justify-self: start; white-space: normal; } }
@@ -31,12 +34,19 @@
 </head>
 <body>
   <div class="wrap">
-    <header><div><p class="eyebrow">WOLF Admin</p><h1>Clean slate.</h1><p class="subtle">This is the new minimal landing page for <strong>wolf.discount/admin</strong>.</p></div><div id="session-pill" class="pill">Authenticated</div></header>
+    <header>
+      <div><p class="eyebrow">WOLF Admin</p><h1>Clean slate.</h1><p class="subtle">This minimal landing page only grows when you ask for a new tab.</p></div>
+      <div id="session-pill" class="pill">Authenticated</div>
+    </header>
+    <nav class="tabs" aria-label="Admin tabs">
+      <a class="tab active" href="/admin">Home</a>
+      <a class="tab" href="/admin/hermes">Hermes</a>
+    </nav>
     <main class="grid">
-      <section class="card empty" aria-labelledby="ready-title"><strong id="ready-title">Private admin landing is ready.</strong><p class="subtle">No dashboards, charts, service tables, or agent controls are loaded here yet. Tell me the next block you want and we will add it one piece at a time.</p></section>
-      <aside class="card" aria-labelledby="access-title"><h2 id="access-title">Access</h2><dl><div><dt>Allowed account</dt><dd><code>anthony@furniturestrippers.net</code></dd></div><div><dt>Visibility</dt><dd>Server-side gated before the landing page is served.</dd></div><div><dt>Version</dt><dd>Wolf Admin v0.5.3.1956</dd></div></dl><p><button id="sign-out-button" type="button">Sign out</button></p></aside>
+      <section class="card empty" aria-labelledby="ready-title"><strong id="ready-title">Private admin landing is ready.</strong><p class="subtle">The first added tab is Hermes. Use it to view connected agents, open the public connect page, and approve new agent requests.</p></section>
+      <aside class="card" aria-labelledby="access-title"><h2 id="access-title">Access</h2><dl><div><dt>Allowed account</dt><dd><code>anthony@furniturestrippers.net</code></dd></div><div><dt>Visibility</dt><dd>Server-side gated before the landing page is served.</dd></div><div><dt>Version</dt><dd>Wolf Admin v0.5.3.1957</dd></div></dl><p><button id="sign-out-button" type="button">Sign out</button></p></aside>
     </main>
-    <footer>Wolf Admin v0.5.3.1956 - Powered by <a href="https://wolf.discount">WOLF.discount</a></footer>
+    <footer>Wolf Admin v0.5.3.1957 - Powered by <a href="https://wolf.discount">WOLF.discount</a></footer>
   </div>
   <script>
     const apiPrefix = window.location.pathname.startsWith('/admin') ? '/admin' : '';
