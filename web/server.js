@@ -32,7 +32,7 @@ const OWNER_EMAILS = new Set(
     .filter(Boolean)
 );
 const ADMIN_ALLOWED_EMAILS = new Set(
-  (process.env.ADMIN_ALLOWED_EMAILS || 'anthony@furniturestrippers.net')
+  (process.env.ADMIN_ALLOWED_EMAILS || 'anthony@furnituredistributors.net')
     .split(',')
     .map((email) => email.trim().toLowerCase())
     .filter(Boolean)
@@ -751,7 +751,7 @@ app.post('/auth/google', async (req, res) => {
     if (signInTarget === 'admin') {
       if (!isAdminAllowedEmail(email)) {
         return res.status(403).json({
-          error: 'This admin portal is limited to anthony@furniturestrippers.net.'
+          error: 'This admin portal is limited to anthony@furnituredistributors.net.'
         });
       }
     } else if (!email.endsWith(`@${ALLOWED_GOOGLE_DOMAIN}`)) {

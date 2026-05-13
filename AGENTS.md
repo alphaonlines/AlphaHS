@@ -1157,6 +1157,11 @@ Older Running Log entries through 2026-03-05 03:19 EST were moved to `/home/alph
 - Preserved the trust boundary: unauthenticated `/admin/hermes` serves the Google sign-in shell, public `/admin/hermes/connect` exposes only the request-access command, protected Hermes APIs still return `401` without admin auth, and `web/hermes-admin.html` is not directly served.
 - Bumped WOLF Admin to `0.5.3.1957`, restarted `pm2` process `wolf-admin`, verified health OK, local/public `/admin` version/login shell, local/public `/admin/hermes` unauthenticated login shell, generic public connect page, syntax checks for server/frontend/bootstrap/client files, and browser console with no errors.
 
+### 2026-05-13 19:28 EDT - WOLF Admin owner email correction
+- Corrected the WOLF Admin owner allow-list and visible sign-in/access copy from `anthony@furniturestrippers.net` to `anthony@furnituredistributors.net` in `/home/alphahs/web/server.js`, `/home/alphahs/web/index.html`, and `/home/alphahs/web/admin-landing.html`.
+- Bumped WOLF Admin visible/package version to `0.5.3.1958` across `/home/alphahs/web/index.html`, `/home/alphahs/web/admin-landing.html`, `/home/alphahs/web/hermes-admin.html`, and `/home/alphahs/web/package.json`.
+- Verification completed: `node --check server.js`, `node --check hermes-dashboard.js`, `python3 -m py_compile public/hermes/hermes_roster_client.py`, `bash -n public/hermes/install.sh`, extracted inline JS for `index.html`, `admin-landing.html`, and `hermes-admin.html` with `node --check`, restarted `pm2` process `wolf-admin`, health OK, live `/admin` and `/admin/hermes` show `Wolf Admin v0.5.3.1958` and `anthony@furnituredistributors.net` without exposing private content, protected API returned `401`, direct private file returned `404`, and browser console had no errors.
+
 ## End Guardrail
 
 Read the beginning of this file first before making changes.
