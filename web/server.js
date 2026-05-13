@@ -31,12 +31,13 @@ const OWNER_EMAILS = new Set(
     .map((email) => email.trim().toLowerCase())
     .filter(Boolean)
 );
-const SUPER_USER_EMAILS = new Set(
-  (process.env.SUPER_USER_EMAILS || '')
+const ADMIN_ALLOWED_EMAILS = new Set(
+  (process.env.ADMIN_ALLOWED_EMAILS || 'anthony@furniturestrippers.net')
     .split(',')
     .map((email) => email.trim().toLowerCase())
     .filter(Boolean)
 );
+const SUPER_USER_EMAILS = ADMIN_ALLOWED_EMAILS;
 const SESSION_SECRET = process.env.SESSION_SECRET || 'wolf-dashboard-dev-secret-change-me';
 const HOP_BY_HOP_HEADERS = new Set([
   'connection',
@@ -713,6 +714,7 @@ app.get('/api/auth/session', (req, res) => {
     allowedDomain: ALLOWED_GOOGLE_DOMAIN,
     ownerConfigured: OWNER_EMAILS.size > 0,
     superUserConfigured: SUPER_USER_EMAILS.size > 0,
+    adminAllowedEmail: Array.from(ADMIN_ALLOWED_EMAILS)[0] || null,
     adminRestrictedToSuperUsers: true,
     user: req.session.user || null
   });
@@ -746,15 +748,15 @@ app.post('/auth/google', async (req, res) => {
     const email = normalizeEmail(payload.email);
     const signInTarget = String(req.body?.target || 'dashboard').trim().toLowerCase();
 
-    if (!email.endsWith(`@${ALLOWED_GOOGLE_DOMAIN}`)) {
+    if (signInTarget === 'admin') {
+      if (!isAdminAllowedEmail(email)) {
+        return res.status(403).json({
+          error: 'This admin portal is limited to anthony@furniturestrippers.net.'
+        });
+      }
+    } else if (!email.endsWith(`@${ALLOWED_GOOGLE_DOMAIN}`)) {
       return res.status(403).json({
         error: `Only @${ALLOWED_GOOGLE_DOMAIN} accounts can request access.`
-      });
-    }
-
-    if (signInTarget === 'admin' && !SUPER_USER_EMAILS.has(email)) {
-      return res.status(403).json({
-        error: 'This admin portal only allows configured super-user accounts.'
       });
     }
 
@@ -874,7 +876,13 @@ app.post('/api/access-requests/deny', requireOwner, (req, res) => {
   res.json({ ok: true });
 });
 
-app.get(['/admin', '/admin/', '/admin/index.html'], (_req, res) => {
+app.get(['/admin', '/admin/', '/admin/index.html'], (req, res) => {
+  res.set('Cache-Control', 'no-store');
+
+  if (isAdminAllowedEmail(req.session?.user?.email)) {
+    return res.sendFile(path.join(__dirname, 'admin-landing.html'));
+  }
+
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
@@ -2404,6 +2412,10 @@ function getUserByEmail(email) {
   return getUserByEmailStatement.get(normalizeEmail(email));
 }
 
+function isAdminAllowedEmail(email) {
+  return ADMIN_ALLOWED_EMAILS.has(normalizeEmail(email));
+}
+
 function toSessionUser(user) {
   const email = normalizeEmail(user.email);
   return {
@@ -2415,7 +2427,7 @@ function toSessionUser(user) {
     picture: user.picture || '',
     role: user.role,
     status: user.status,
-    isSuperUser: SUPER_USER_EMAILS.has(email),
+    isSuperUser: isAdminAllowedEmail(email),
     requestedWorkspace: user.requested_workspace,
     requestNotes: user.request_notes || '',
     requestedAt: user.requested_at,
@@ -2592,7 +2604,7 @@ function upsertGoogleUser(payload) {
   const timestamp = nowIso();
   const email = normalizeEmail(payload.email);
   const existingUser = getUserByEmail(email);
-  const isOwner = OWNER_EMAILS.has(email);
+  const isOwner = OWNER_EMAILS.has(email) || isAdminAllowedEmail(email);
 
   if (!existingUser) {
     insertUserStatement.run({
@@ -2682,7 +2694,7 @@ function requireSuperUser(req, res, next) {
     return res.status(401).json({ error: 'Sign in is required.' });
   }
 
-  if (!req.session.user.isSuperUser) {
+  if (!isAdminAllowedEmail(req.session.user.email)) {
     return res.status(403).json({ error: 'Super-user access is required.' });
   }
 

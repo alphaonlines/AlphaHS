@@ -1144,6 +1144,13 @@ Older Running Log entries through 2026-03-05 03:19 EST were moved to `/home/alph
 - Files/version sources: `/home/alphahs/web/package.json` and `/home/alphahs/web/index.html` now show `Wolf Admin v0.5.3.1955`; admin source remains under `/home/alphahs/web` with PM2 process `wolf-admin`.
 - Verification completed: `node --check server.js`, `node --check hermes-dashboard.js`, `python3 -m py_compile public/hermes/hermes_roster_client.py`, `bash -n public/hermes/install.sh`, extracted inline `index.html` script parsed with `node --check`, restarted `pm2` process `wolf-admin`, health check OK, and local/public `/admin` both contain `Wolf Admin v0.5.3.1955` with no old `0.5.3.1954` footer.
 
+
+### 2026-05-13 18:55 EDT - WOLF Admin clean landing reset
+- Replaced the busy `/admin` dashboard with a minimal clean-slate landing flow split between a public Google sign-in shell and a server-side gated private landing page.
+- Restricted WOLF Admin super-user/admin-page access in code to `anthony@furniturestrippers.net` via `ADMIN_ALLOWED_EMAILS` default; admin sign-in now bypasses the old domain-wide rule only for that exact configured admin email and rejects all other Google accounts.
+- Bumped WOLF Admin visible/package version to `0.5.3.1956`; touched `/home/alphahs/web/server.js`, `/home/alphahs/web/index.html`, `/home/alphahs/web/admin-landing.html`, and `/home/alphahs/web/package.json`.
+- Verification completed: `node --check server.js`, `node --check hermes-dashboard.js`, `python3 -m py_compile public/hermes/hermes_roster_client.py`, `bash -n public/hermes/install.sh`, extracted inline JS from both HTML files with `node --check`, restarted `pm2` process `wolf-admin`, health OK, unauthenticated local/public `/admin` shows only the clean Google sign-in shell at `Wolf Admin v0.5.3.1956`, private landing markup is not exposed before auth, unauthenticated `/admin/api/admin/overview` returns `401`, `/admin-landing.html` returns `404`, and browser console showed no errors.
+
 ## End Guardrail
 
 Read the beginning of this file first before making changes.
