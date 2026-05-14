@@ -27,6 +27,7 @@ const HERMES_OFFICE_PUBLIC_PATH = (process.env.HERMES_OFFICE_PUBLIC_PATH || `${A
 const HERMES_OFFICE_STUDIO_ACCESS_TOKEN = process.env.HERMES_OFFICE_STUDIO_ACCESS_TOKEN || '';
 const HERMES_OFFICE_ROOT_PROXY_PATHS = [
   '/_next',
+  '/office-assets',
   '/api/gateway',
   '/api/office',
   '/api/path-suggestions',
@@ -2451,6 +2452,7 @@ function toSessionUser(user) {
   };
 }
 
+
 function proxyHermesOffice(req, res) {
   if (!HERMES_OFFICE_STUDIO_ACCESS_TOKEN) {
     return res.status(503).type('text/plain').send('Hermes Office proxy is missing its upstream studio token.');
@@ -2481,7 +2483,7 @@ function proxyHermesOffice(req, res) {
       const statusCode = upstreamResponse.statusCode || 502;
       const contentType = String(upstreamResponse.headers['content-type'] || '');
 
-      const transformMode = hermesOfficeResponseTransformMode(contentType, statusCode);
+      const transformMode = hermesOfficeResponseTransformMode(contentType, statusCode, req);
       if (transformMode) {
         const rewrittenResponseHeaders = hermesOfficeTransformedResponseHeaders(responseHeaders);
         const chunks = [];
@@ -2555,9 +2557,19 @@ function hermesOfficeProxyRequestHeaders(req, upstreamUrl) {
   headers.cookie = `studio_access=${safeCookieValue(HERMES_OFFICE_STUDIO_ACCESS_TOKEN)}`;
   headers['x-forwarded-host'] = typeof req.get === 'function' ? (req.get('host') || '') : (req.headers.host || '');
   headers['x-forwarded-proto'] = req.protocol || req.headers['x-forwarded-proto'] || 'https';
-  headers['x-forwarded-prefix'] = HERMES_OFFICE_PUBLIC_PATH;
+  headers['x-forwarded-prefix'] = hermesOfficeExternalPrefix(req);
 
   return headers;
+}
+
+function hermesOfficeExternalPrefix(req) {
+  try {
+    const pathname = new URL(req.originalUrl || req.url || '/', 'http://wolf.local').pathname;
+    if (pathname === '/office' || pathname.startsWith('/office/')) {
+      return '/office';
+    }
+  } catch (_error) {}
+  return HERMES_OFFICE_PUBLIC_PATH;
 }
 
 function hermesOfficeProxyResponseHeaders(upstreamHeaders) {
@@ -2593,7 +2605,7 @@ function hermesOfficeTransformedResponseHeaders(responseHeaders) {
   return headers;
 }
 
-function hermesOfficeResponseTransformMode(contentType, statusCode) {
+function hermesOfficeResponseTransformMode(contentType, statusCode, req) {
   if (statusCode === 204 || statusCode === 304) return '';
 
   const type = String(contentType || '').toLowerCase();
@@ -2615,15 +2627,22 @@ function hermesOfficeResponseTransformMode(contentType, statusCode) {
 function rewriteHermesOfficeTextAsset(body) {
   return String(body || '')
     .replace(/(["'`])\/_next\//g, `$1${HERMES_OFFICE_PUBLIC_PATH}/_next/`)
+    .replace(/\\(["'`])\/_next\//g, `\\$1${HERMES_OFFICE_PUBLIC_PATH}/_next/`)
     .replace(/url\((["']?)\/_next\//g, `url($1${HERMES_OFFICE_PUBLIC_PATH}/_next/`)
+    .replace(/(["'`])\/office-assets\//g, `$1${HERMES_OFFICE_PUBLIC_PATH}/office-assets/`)
+    .replace(/\\(["'`])\/office-assets\//g, `\\$1${HERMES_OFFICE_PUBLIC_PATH}/office-assets/`)
+    .replace(/url\((["']?)\/office-assets\//g, `url($1${HERMES_OFFICE_PUBLIC_PATH}/office-assets/`)
     .replace(/(["'`])\/api\/(gateway|office|path-suggestions|runtime|studio|task-store)(?=[/?#"'`])/g, `$1${HERMES_OFFICE_PUBLIC_PATH}/api/$2`)
-    .replace(/(["'`])\/office(?=[/?#"'`])/g, `$1${HERMES_OFFICE_PUBLIC_PATH}`);
+    .replace(/\\(["'`])\/api\/(gateway|office|path-suggestions|runtime|studio|task-store)(?=[/?#"'`])/g, `\\$1${HERMES_OFFICE_PUBLIC_PATH}/api/$2`)
+    .replace(/(["'`])\/office(?=[/?#"'`])/g, `$1${HERMES_OFFICE_PUBLIC_PATH}`)
+    .replace(/\\(["'`])\/office(?=[/?#"'`])/g, `\\$1${HERMES_OFFICE_PUBLIC_PATH}`);
 }
 
 function rewriteHermesOfficeHtml(html) {
-  const rewritten = html.replace(/\b(href|src|action)=(["'])\/(?!\/)/gi, (_match, attr, quote) => {
+  const withPrefixedAttributes = html.replace(/\b(href|src|action)=(["'])\/(?!\/)/gi, (_match, attr, quote) => {
     return `${attr}=${quote}${HERMES_OFFICE_PUBLIC_PATH}/`;
   });
+  const rewritten = rewriteHermesOfficeTextAsset(withPrefixedAttributes);
   const bootstrapScript = hermesOfficeProxyBootstrapScript();
   if (rewritten.includes('<head>')) {
     return rewritten.replace('<head>', `<head>${bootstrapScript}`);
@@ -2638,12 +2657,12 @@ function hermesOfficeProxyBootstrapScript() {
   const prefix = ${prefixJson};
   const rewriteUrl = (value) => {
     if (typeof value !== 'string') return value;
-    if (value.startsWith('/api/')) return prefix + value;
+    if (value.startsWith('/api/') || value.startsWith('/office-assets/')) return prefix + value;
     try {
       const url = new URL(value, window.location.href);
       if (
         url.host === window.location.host &&
-        url.pathname.startsWith('/api/') &&
+        (url.pathname.startsWith('/api/') || url.pathname.startsWith('/office-assets/')) &&
         !url.pathname.startsWith(prefix + '/')
       ) {
         url.pathname = prefix + url.pathname;
