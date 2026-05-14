@@ -41,12 +41,13 @@
     <nav class="tabs" aria-label="Admin tabs">
       <a class="tab active" href="/admin">Home</a>
       <a class="tab" href="/admin/hermes">Hermes</a>
+      <a class="tab" href="/admin/office">Office</a>
     </nav>
     <main class="grid">
-      <section class="card empty" aria-labelledby="ready-title"><strong id="ready-title">Private admin landing is ready.</strong><p class="subtle">The first added tab is Hermes. Use it to view connected agents, open the public connect page, and approve new agent requests.</p></section>
-      <aside class="card" aria-labelledby="access-title"><h2 id="access-title">Access</h2><dl><div><dt>Allowed account</dt><dd><code>anthony@furnituredistributors.net</code></dd></div><div><dt>Visibility</dt><dd>Server-side gated before the landing page is served.</dd></div><div><dt>Version</dt><dd>Wolf Admin v0.5.3.1958</dd></div></dl><p><button id="sign-out-button" type="button">Sign out</button></p></aside>
+      <section class="card empty" aria-labelledby="ready-title"><strong id="ready-title">Private admin landing is ready.</strong><p class="subtle">Hermes and Office tabs are wired in. Office is the AlphaHS2-hosted 3D agent workspace, proxied through this authenticated WOLF admin surface.</p></section>
+      <aside class="card" aria-labelledby="access-title"><h2 id="access-title">Access</h2><dl><div><dt>Allowed account</dt><dd><code>anthony@furnituredistributors.net</code></dd></div><div><dt>Visibility</dt><dd>Server-side gated before the landing page is served.</dd></div><div><dt>Version</dt><dd>Wolf Admin v0.5.3.1959</dd></div></dl><p><button id="sign-out-button" type="button">Sign out</button></p></aside>
     </main>
-    <footer>Wolf Admin v0.5.3.1958 - Powered by <a href="https://wolf.discount">WOLF.discount</a></footer>
+    <footer>Wolf Admin v0.5.3.1959 - Powered by <a href="https://wolf.discount">WOLF.discount</a></footer>
   </div>
   <script>
     const apiPrefix = window.location.pathname.startsWith('/admin') ? '/admin' : '';

@@ -1167,6 +1167,11 @@ Older Running Log entries through 2026-03-05 03:19 EST were moved to `/home/alph
 - Verified the new agent heartbeated and polled after approval, then queued a safe connection-test task to `kali2`; task `task_13fed1e9-2515-499a-b95a-a9cc09118f3d` was claimed, ran, and completed with the expected `Kali2 Hermes connection test passed` response.
 - Existing `kali-2` / `Callie` relay remained present; no cleanup or renaming was performed in this step.
 
+### 2026-05-14 06:56 EDT - WOLF Admin Office proxy render fix
+- Fixed `/home/alphahs/web/server.js` Hermes Office proxy handling for `/admin/office` so proxied HTML, JavaScript, CSS/text assets, API calls, redirects, and websocket/fetch URLs stay under the authenticated `/admin/office` prefix instead of leaking root `/_next` or `/api` paths.
+- Bumped WOLF Admin visible/package version to `0.5.3.1959` in `/home/alphahs/web/package.json`, `/home/alphahs/web/index.html`, `/home/alphahs/web/admin-landing.html`, and `/home/alphahs/web/hermes-admin.html`; private landing keeps the Office tab.
+- Verification completed: `node --check server.js`, `node --check hermes-dashboard.js`, `python3 -m py_compile public/hermes/hermes_roster_client.py`, `bash -n public/hermes/install.sh`, inline JS checks for `index.html`, `admin-landing.html`, and `hermes-admin.html`, `git diff --check`, temporary same-project Office proxy smoke (`/admin/office` HTML bootstrap, prefixed `/admin/office/_next` runtime public path, no root `"/_next/"`, `/admin/office/api/office/presence` 200), `pm2 restart wolf-admin --update-env`, local health OK, public `/admin` shows `Wolf Admin v0.5.3.1959`, unauthenticated `/admin/office` remains protected, and browser console on the sign-in shell showed no errors.
+
 ## End Guardrail
 
 Read the beginning of this file first before making changes.

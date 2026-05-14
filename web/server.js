@@ -22,6 +22,18 @@ const AGENT_HUB_INTERNAL_URL = (process.env.AGENT_HUB_INTERNAL_URL || 'http://19
 const AGENT_HUB_PUBLIC_PATH = (process.env.AGENT_HUB_PUBLIC_PATH || `${ADMIN_BASE_PATH}/agent-hub`).replace(/\/+$/, '');
 const AGENT_HUB_OWNER_EMAIL = normalizeEmail(process.env.AGENT_HUB_OWNER_EMAIL || 'anthony@furnituredistributors.net');
 const AGENT_HUB_ADMIN_TOKEN = process.env.AGENT_HUB_ADMIN_TOKEN || '';
+const HERMES_OFFICE_INTERNAL_URL = (process.env.HERMES_OFFICE_INTERNAL_URL || 'http://192.168.4.111:3000').replace(/\/+$/, '');
+const HERMES_OFFICE_PUBLIC_PATH = (process.env.HERMES_OFFICE_PUBLIC_PATH || `${ADMIN_BASE_PATH}/office`).replace(/\/+$/, '');
+const HERMES_OFFICE_STUDIO_ACCESS_TOKEN = process.env.HERMES_OFFICE_STUDIO_ACCESS_TOKEN || '';
+const HERMES_OFFICE_ROOT_PROXY_PATHS = [
+  '/_next',
+  '/api/gateway',
+  '/api/office',
+  '/api/path-suggestions',
+  '/api/runtime',
+  '/api/studio',
+  '/api/task-store'
+];
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
 const ALLOWED_GOOGLE_DOMAIN = (process.env.ALLOWED_GOOGLE_DOMAIN || 'furnituredistributors.net').toLowerCase();
 const REQUEST_SLOW_MS = Number(process.env.REQUEST_SLOW_MS || 1200);
@@ -687,6 +699,10 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use(HERMES_OFFICE_PUBLIC_PATH, requireAgentHubOwner, proxyHermesOffice);
+for (const rootProxyPath of HERMES_OFFICE_ROOT_PROXY_PATHS) {
+  app.use(rootProxyPath, requireAgentHubOwner, proxyHermesOffice);
+}
 app.use(AGENT_HUB_PUBLIC_PATH, requireAgentHubOwner, proxyAgentHub);
 
 io.use((socket, next) => {
@@ -2435,6 +2451,372 @@ function toSessionUser(user) {
   };
 }
 
+function proxyHermesOffice(req, res) {
+  if (!HERMES_OFFICE_STUDIO_ACCESS_TOKEN) {
+    return res.status(503).type('text/plain').send('Hermes Office proxy is missing its upstream studio token.');
+  }
+
+  let upstreamUrl;
+  try {
+    upstreamUrl = new URL(hermesOfficeUpstreamPath(req), `${HERMES_OFFICE_INTERNAL_URL}/`);
+  } catch (_error) {
+    return res.status(502).json({ error: 'Invalid Hermes Office upstream URL.' });
+  }
+
+  const headers = hermesOfficeProxyRequestHeaders(req, upstreamUrl);
+  const parsedBody = agentHubParsedRequestBody(req, headers);
+  const transport = upstreamUrl.protocol === 'https:' ? https : http;
+  const upstreamRequest = transport.request(
+    {
+      protocol: upstreamUrl.protocol,
+      hostname: upstreamUrl.hostname,
+      port: upstreamUrl.port,
+      method: req.method,
+      path: `${upstreamUrl.pathname}${upstreamUrl.search}`,
+      headers,
+      timeout: 60000
+    },
+    (upstreamResponse) => {
+      const responseHeaders = hermesOfficeProxyResponseHeaders(upstreamResponse.headers);
+      const statusCode = upstreamResponse.statusCode || 502;
+      const contentType = String(upstreamResponse.headers['content-type'] || '');
+
+      const transformMode = hermesOfficeResponseTransformMode(contentType, statusCode);
+      if (transformMode) {
+        const rewrittenResponseHeaders = hermesOfficeTransformedResponseHeaders(responseHeaders);
+        const chunks = [];
+        upstreamResponse.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+        upstreamResponse.on('end', () => {
+          const body = Buffer.concat(chunks).toString('utf8');
+          const rewritten = transformMode === 'html'
+            ? rewriteHermesOfficeHtml(body)
+            : rewriteHermesOfficeTextAsset(body);
+          res.writeHead(statusCode, {
+            ...rewrittenResponseHeaders,
+            'content-length': Buffer.byteLength(rewritten)
+          });
+          res.end(rewritten);
+        });
+        return;
+      }
+
+      res.writeHead(statusCode, responseHeaders);
+      upstreamResponse.pipe(res);
+    }
+  );
+
+  upstreamRequest.on('timeout', () => {
+    upstreamRequest.destroy(new Error('Hermes Office upstream timeout.'));
+  });
+  upstreamRequest.on('error', (error) => {
+    if (!res.headersSent) {
+      res.status(502).json({ error: 'Hermes Office is not reachable from WOLF right now.' });
+    } else {
+      res.end();
+    }
+    console.error('Hermes Office proxy error:', error.message);
+  });
+
+  if (parsedBody) {
+    upstreamRequest.end(parsedBody);
+    return;
+  }
+
+  req.pipe(upstreamRequest);
+}
+
+function hermesOfficeUpstreamPath(req) {
+  const originalUrl = req.originalUrl || req.url || '/';
+  const parsed = new URL(originalUrl, 'http://wolf.local');
+  let suffix = parsed.pathname.startsWith(HERMES_OFFICE_PUBLIC_PATH)
+    ? parsed.pathname.slice(HERMES_OFFICE_PUBLIC_PATH.length)
+    : parsed.pathname;
+
+  if (!suffix || suffix === '/') {
+    suffix = '/office';
+  }
+
+  return `${suffix}${parsed.search}`;
+}
+
+function hermesOfficeProxyRequestHeaders(req, upstreamUrl) {
+  const headers = {};
+
+  for (const [name, value] of Object.entries(req.headers)) {
+    const key = name.toLowerCase();
+    if (HOP_BY_HOP_HEADERS.has(key) || key === 'host' || key === 'cookie' || key === 'content-length' || key === 'accept-encoding') {
+      continue;
+    }
+    headers[name] = value;
+  }
+
+  headers['accept-encoding'] = 'identity';
+  headers.host = upstreamUrl.host;
+  headers.cookie = `studio_access=${safeCookieValue(HERMES_OFFICE_STUDIO_ACCESS_TOKEN)}`;
+  headers['x-forwarded-host'] = typeof req.get === 'function' ? (req.get('host') || '') : (req.headers.host || '');
+  headers['x-forwarded-proto'] = req.protocol || req.headers['x-forwarded-proto'] || 'https';
+  headers['x-forwarded-prefix'] = HERMES_OFFICE_PUBLIC_PATH;
+
+  return headers;
+}
+
+function hermesOfficeProxyResponseHeaders(upstreamHeaders) {
+  const headers = {};
+
+  for (const [name, value] of Object.entries(upstreamHeaders)) {
+    const key = name.toLowerCase();
+    if (HOP_BY_HOP_HEADERS.has(key) || key === 'content-length' || key === 'set-cookie') {
+      continue;
+    }
+    if (key === 'location') {
+      headers[name] = rewriteHermesOfficeLocation(String(value || ''));
+      continue;
+    }
+    headers[name] = value;
+  }
+
+  headers['cache-control'] = 'no-store';
+  return headers;
+}
+
+function hermesOfficeTransformedResponseHeaders(responseHeaders) {
+  const headers = {};
+
+  for (const [name, value] of Object.entries(responseHeaders)) {
+    const key = name.toLowerCase();
+    if (key === 'content-encoding' || key === 'etag') {
+      continue;
+    }
+    headers[name] = value;
+  }
+
+  return headers;
+}
+
+function hermesOfficeResponseTransformMode(contentType, statusCode) {
+  if (statusCode === 204 || statusCode === 304) return '';
+
+  const type = String(contentType || '').toLowerCase();
+  if (type.includes('text/html')) return 'html';
+  if (
+    type.includes('javascript') ||
+    type.includes('ecmascript') ||
+    type.includes('text/css') ||
+    type.includes('text/plain') ||
+    type.includes('text/x-component') ||
+    type.includes('application/json')
+  ) {
+    return 'text';
+  }
+
+  return '';
+}
+
+function rewriteHermesOfficeTextAsset(body) {
+  return String(body || '')
+    .replace(/(["'`])\/_next\//g, `$1${HERMES_OFFICE_PUBLIC_PATH}/_next/`)
+    .replace(/url\((["']?)\/_next\//g, `url($1${HERMES_OFFICE_PUBLIC_PATH}/_next/`)
+    .replace(/(["'`])\/api\/(gateway|office|path-suggestions|runtime|studio|task-store)(?=[/?#"'`])/g, `$1${HERMES_OFFICE_PUBLIC_PATH}/api/$2`)
+    .replace(/(["'`])\/office(?=[/?#"'`])/g, `$1${HERMES_OFFICE_PUBLIC_PATH}`);
+}
+
+function rewriteHermesOfficeHtml(html) {
+  const rewritten = html.replace(/\b(href|src|action)=(["'])\/(?!\/)/gi, (_match, attr, quote) => {
+    return `${attr}=${quote}${HERMES_OFFICE_PUBLIC_PATH}/`;
+  });
+  const bootstrapScript = hermesOfficeProxyBootstrapScript();
+  if (rewritten.includes('<head>')) {
+    return rewritten.replace('<head>', `<head>${bootstrapScript}`);
+  }
+  return `${bootstrapScript}${rewritten}`;
+}
+
+function hermesOfficeProxyBootstrapScript() {
+  const prefixJson = JSON.stringify(HERMES_OFFICE_PUBLIC_PATH);
+  return `<script data-hermes-office-proxy>
+(() => {
+  const prefix = ${prefixJson};
+  const rewriteUrl = (value) => {
+    if (typeof value !== 'string') return value;
+    if (value.startsWith('/api/')) return prefix + value;
+    try {
+      const url = new URL(value, window.location.href);
+      if (
+        url.host === window.location.host &&
+        url.pathname.startsWith('/api/') &&
+        !url.pathname.startsWith(prefix + '/')
+      ) {
+        url.pathname = prefix + url.pathname;
+        return url.toString();
+      }
+    } catch (_error) {}
+    return value;
+  };
+
+  const nativeFetch = window.fetch;
+  if (typeof nativeFetch === 'function') {
+    window.fetch = (input, init) => {
+      if (input instanceof Request) {
+        const rewritten = rewriteUrl(input.url);
+        if (rewritten !== input.url) input = new Request(rewritten, input);
+      } else {
+        input = rewriteUrl(input);
+      }
+      return nativeFetch(input, init);
+    };
+  }
+
+  const NativeWebSocket = window.WebSocket;
+  if (typeof NativeWebSocket === 'function') {
+    const ProxyWebSocket = function (url, protocols) {
+      const rewritten = rewriteUrl(String(url));
+      return protocols === undefined
+        ? new NativeWebSocket(rewritten)
+        : new NativeWebSocket(rewritten, protocols);
+    };
+    for (const key of ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED']) {
+      Object.defineProperty(ProxyWebSocket, key, { value: NativeWebSocket[key] });
+    }
+    ProxyWebSocket.prototype = NativeWebSocket.prototype;
+    window.WebSocket = ProxyWebSocket;
+  }
+})();
+</script>`;
+}
+
+function rewriteHermesOfficeLocation(location) {
+  if (!location) return location;
+
+  if (location === '/' || location === '/office') {
+    return HERMES_OFFICE_PUBLIC_PATH;
+  }
+
+  if (location.startsWith('/office/')) {
+    return `${HERMES_OFFICE_PUBLIC_PATH}${location.slice('/office'.length)}`;
+  }
+
+  if (location.startsWith('/')) {
+    return `${HERMES_OFFICE_PUBLIC_PATH}${location}`;
+  }
+
+  try {
+    const upstream = new URL(HERMES_OFFICE_INTERNAL_URL);
+    const parsed = new URL(location);
+    if (parsed.origin === upstream.origin) {
+      return `${HERMES_OFFICE_PUBLIC_PATH}${parsed.pathname}${parsed.search}${parsed.hash}`;
+    }
+  } catch (_error) {
+    return location;
+  }
+
+  return location;
+}
+
+function handleHermesOfficeUpgrade(req, socket, head) {
+  if (!isHermesOfficePublicPath(req.url || '')) {
+    return;
+  }
+
+  if (!HERMES_OFFICE_STUDIO_ACCESS_TOKEN) {
+    socket.write('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
+    socket.destroy();
+    return;
+  }
+
+  sessionMiddleware(req, {}, (error) => {
+    const email = normalizeEmail(req.session?.user?.email);
+    const authorized = !error && email === AGENT_HUB_OWNER_EMAIL && req.session?.user?.status === 'approved';
+    if (!authorized) {
+      socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+
+    proxyHermesOfficeUpgrade(req, socket, head);
+  });
+}
+
+function isHermesOfficePublicPath(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl, 'http://wolf.local');
+    return isHermesOfficePublicPathname(parsed.pathname) || isHermesOfficeRootProxyPath(parsed.pathname);
+  } catch (_error) {
+    return false;
+  }
+}
+
+function isHermesOfficePublicPathname(pathname) {
+  return pathname === HERMES_OFFICE_PUBLIC_PATH || pathname.startsWith(`${HERMES_OFFICE_PUBLIC_PATH}/`);
+}
+
+function isHermesOfficeRootProxyPath(pathname) {
+  return HERMES_OFFICE_ROOT_PROXY_PATHS.some(
+    (rootProxyPath) => pathname === rootProxyPath || pathname.startsWith(`${rootProxyPath}/`)
+  );
+}
+
+function proxyHermesOfficeUpgrade(req, socket, head) {
+  let upstreamUrl;
+  try {
+    upstreamUrl = new URL(hermesOfficeUpstreamPath(req), `${HERMES_OFFICE_INTERNAL_URL}/`);
+    upstreamUrl.protocol = upstreamUrl.protocol === 'https:' ? 'wss:' : 'ws:';
+  } catch (_error) {
+    socket.write('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n');
+    socket.destroy();
+    return;
+  }
+
+  const transport = upstreamUrl.protocol === 'wss:' ? https : http;
+  const headers = hermesOfficeProxyRequestHeaders(req, upstreamUrl);
+  headers.connection = 'Upgrade';
+  headers.upgrade = req.headers.upgrade || 'websocket';
+  if (req.headers['sec-websocket-key']) headers['sec-websocket-key'] = req.headers['sec-websocket-key'];
+  if (req.headers['sec-websocket-version']) headers['sec-websocket-version'] = req.headers['sec-websocket-version'];
+  if (req.headers['sec-websocket-protocol']) headers['sec-websocket-protocol'] = req.headers['sec-websocket-protocol'];
+  if (req.headers['sec-websocket-extensions']) headers['sec-websocket-extensions'] = req.headers['sec-websocket-extensions'];
+
+  const upstreamRequest = transport.request({
+    protocol: upstreamUrl.protocol.replace('ws', 'http'),
+    hostname: upstreamUrl.hostname,
+    port: upstreamUrl.port,
+    method: 'GET',
+    path: `${upstreamUrl.pathname}${upstreamUrl.search}`,
+    headers
+  });
+
+  upstreamRequest.on('upgrade', (upstreamResponse, upstreamSocket, upstreamHead) => {
+    socket.write(
+      `HTTP/1.1 ${upstreamResponse.statusCode} ${upstreamResponse.statusMessage}\r\n` +
+      Object.entries(upstreamResponse.headers)
+                .filter(([name]) => {
+          const key = name.toLowerCase();
+          return !HOP_BY_HOP_HEADERS.has(key) || key === 'upgrade' || key === 'connection';
+        })
+        .map(([name, value]) => `${name}: ${Array.isArray(value) ? value.join(', ') : value}\r\n`)
+        .join('') +
+      '\r\n'
+    );
+    if (upstreamHead?.length) socket.write(upstreamHead);
+    if (head?.length) upstreamSocket.write(head);
+    upstreamSocket.pipe(socket);
+    socket.pipe(upstreamSocket);
+  });
+
+  upstreamRequest.on('response', (upstreamResponse) => {
+    socket.write(`HTTP/1.1 ${upstreamResponse.statusCode || 502} ${upstreamResponse.statusMessage || 'Bad Gateway'}\r\nConnection: close\r\n\r\n`);
+    upstreamResponse.resume();
+    socket.destroy();
+  });
+
+  upstreamRequest.on('error', (error) => {
+    console.error('Hermes Office websocket proxy error:', error.message);
+    socket.write('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n');
+    socket.destroy();
+  });
+
+  upstreamRequest.end();
+}
+
 function requireAgentHubOwner(req, res, next) {
   const email = normalizeEmail(req.session?.user?.email);
 
@@ -2700,6 +3082,8 @@ function requireSuperUser(req, res, next) {
 
   next();
 }
+
+server.on('upgrade', handleHermesOfficeUpgrade);
 
 server.listen(PORT, () => {
   console.log(`WOLF Server Dashboard running at http://localhost:${PORT}`);
