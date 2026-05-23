@@ -147,6 +147,37 @@ textarea {
   max-width: 260px;
 }
 
+.token-ledger {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 0 0;
+  color: var(--accent-2);
+  font-size: 13px;
+}
+
+.token-ledger span,
+.token-ledger strong {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 3px 8px;
+  border: 1px solid rgba(242, 196, 109, 0.35);
+  border-radius: 999px;
+  background: rgba(242, 196, 109, 0.08);
+}
+
+.token-ledger.warn {
+  color: var(--danger);
+}
+
+.token-ledger.warn span,
+.token-ledger.warn strong {
+  border-color: rgba(255, 138, 138, 0.35);
+  background: rgba(255, 138, 138, 0.08);
+}
+
 .grid {
   display: grid;
   grid-template-columns: 1.2fr 0.8fr;

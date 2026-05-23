@@ -396,10 +396,55 @@ function estimateTokens(text) {
   return Math.max(1, Math.ceil(String(text || "").length / 4));
 }
 
+async function fetchWolfTokenStatus(externalUserKey = WOLF_FD_LEDGER_USER) {
+  if (!WOLF_FD_LEDGER_TOKEN) {
+    return { ok: false, skipped: "missing_token", usage: [] };
+  }
+  const response = await fetch(`${WOLF_FD_API_URL}/api/botbot/external/usage-status`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-botbot-ledger-token": WOLF_FD_LEDGER_TOKEN
+    },
+    body: JSON.stringify({ externalUserKey })
+  });
+  const body = await response.text();
+  let data = {};
+  try {
+    data = body ? JSON.parse(body) : {};
+  } catch {
+    data = { raw: body };
+  }
+  if (!response.ok || data.ok === false) {
+    throw new Error(`Token ledger status failed: ${response.status} ${data.error || body}`);
+  }
+  return data;
+}
+
+function summarizeTokenUsage(usage = []) {
+  const rows = Array.isArray(usage) ? usage : [];
+  const local = rows.find((row) => row.billingModelKey === "local" || row.modelKey === "local");
+  const primary = local || rows[0] || null;
+  if (!primary) return { available: false, usage: rows };
+  return {
+    available: true,
+    usage: rows,
+    primary: {
+      modelKey: primary.modelKey,
+      billingModelKey: primary.billingModelKey || primary.modelKey,
+      displayName: primary.displayName || primary.modelKey,
+      tokensUsed: Number(primary.tokensUsed || 0),
+      quota: Number(primary.quota || 0),
+      quotaRemaining: Number(primary.quotaRemaining || 0),
+      pctUsed: Number(primary.pctUsed || 0)
+    }
+  };
+}
+
 async function recordWolfTokenUsage({ result, source, taskKey, responseMs = 0, status = "success", errorCode = "", externalUserKey = WOLF_FD_LEDGER_USER }) {
   if (!WOLF_FD_LEDGER_TOKEN) {
     await logEvent("token_sync_skipped", { reason: "missing_token", source, provider: result?.provider || "unknown" });
-    return { ok: false, skipped: "missing_token" };
+    return { ok: false, skipped: "missing_token", usage: [] };
   }
 
   const inputTokens = Number(result?.inputTokens || 0) || estimateTokens(result?.prompt || "");
@@ -566,6 +611,14 @@ async function handleApi(req, res, pathname, base) {
 
   if (pathname === `${base}/api/status`) {
     const used = await workspaceSize();
+    let tokenLedger = { available: false, usage: [] };
+    try {
+      const tokenStatus = await fetchWolfTokenStatus(ledgerUserKey(authUser));
+      tokenLedger = summarizeTokenUsage(tokenStatus.usage || []);
+    } catch (error) {
+      tokenLedger = { available: false, error: error.message, usage: [] };
+      await logEvent("token_status_error", { user: ledgerUserKey(authUser), error: error.message }).catch(() => {});
+    }
     return json(res, 200, {
       ok: true,
       workspaceRoot: WORKSPACE_ROOT,
@@ -573,6 +626,7 @@ async function handleApi(req, res, pathname, base) {
       usedBytes: used,
       freeBytes: Math.max(0, QUOTA_BYTES - used),
       models: { ollamaUrl: OLLAMA_URL, localText: LOCAL_TEXT_MODEL, localVision: LOCAL_VISION_MODEL, openai: OPENAI_MODEL },
+      tokenLedger,
       worker: { intervalMs: TASK_INTERVAL_MS, running: workerRunning },
       auth: {
         user: {
@@ -632,15 +686,19 @@ async function handleApi(req, res, pathname, base) {
     const prompt = `${memory}\n\nUser says:\n${String(body.message || "").slice(0, 16000)}`;
     const startedAt = Date.now();
     const result = await runModel({ prompt, mode: body.model_mode || "hybrid", imageRel: body.imageRel || null });
-    await recordWolfTokenUsage({
+    const ledgerResult = await recordWolfTokenUsage({
       result: { ...result, prompt },
       source: "wolfbot-chat",
       taskKey: body.imageRel ? "chat-with-image" : "chat",
       responseMs: Date.now() - startedAt,
       externalUserKey: ledgerUserKey(authUser)
-    }).catch((error) => logEvent("token_sync_error", { source: "wolfbot-chat", error: error.message }));
-    await logEvent("chat", { provider: result.provider, modelKey: result.modelKey, inputTokens: result.inputTokens, outputTokens: result.outputTokens, hasImage: Boolean(body.imageRel), user: ledgerUserKey(authUser) });
-    return json(res, 200, { ok: true, ...result });
+    }).catch((error) => {
+      logEvent("token_sync_error", { source: "wolfbot-chat", error: error.message });
+      return { ok: false, error: error.message, usage: [] };
+    });
+    const tokenLedger = summarizeTokenUsage(ledgerResult.usage || []);
+    await logEvent("chat", { provider: result.provider, modelKey: result.modelKey, inputTokens: result.inputTokens, outputTokens: result.outputTokens, hasImage: Boolean(body.imageRel), user: ledgerUserKey(authUser), tokenLedgerOk: ledgerResult.ok === true });
+    return json(res, 200, { ok: true, ...result, tokenLedger });
   }
 
   if (pathname === `${base}/api/upload` && req.method === "POST") {

@@ -10,6 +10,7 @@ let suppressMicRestart = false;
 let micPausedForSpeaker = false;
 let availableVoices = [];
 let selectedVoiceURI = localStorage.getItem("wolfbot.voiceURI") || "";
+let latestTokenLedger = null;
 
 async function api(path, options = {}) {
   const response = await fetch(`${BASE_PATH}/api${path}`, {
@@ -126,12 +127,39 @@ function resumeMicAfterSpeaker() {
   }
 }
 
+function formatTokens(value) {
+  const numeric = Number(value || 0);
+  if (numeric >= 1_000_000) return `${(numeric / 1_000_000).toFixed(1)}M`;
+  if (numeric >= 1_000) return `${Math.round(numeric / 100) / 10}K`;
+  return String(Math.round(numeric));
+}
+
+function renderTokenLedger(tokenLedger) {
+  latestTokenLedger = tokenLedger || null;
+  const el = $("token-ledger");
+  if (!el) return;
+  if (!tokenLedger?.available || !tokenLedger.primary) {
+    el.textContent = tokenLedger?.error ? `Token ledger unavailable: ${tokenLedger.error}` : "Token ledger not connected yet.";
+    el.classList.add("warn");
+    return;
+  }
+  const row = tokenLedger.primary;
+  el.classList.remove("warn");
+  el.innerHTML = `
+    <strong>${escapeHtml(row.displayName || row.billingModelKey || "AI")}</strong>
+    <span>${formatTokens(row.tokensUsed)} used</span>
+    <span>${formatTokens(row.quotaRemaining)} left</span>
+    <span>${Math.round(Number(row.pctUsed || 0))}%</span>
+  `;
+}
+
 async function refreshStatus() {
   const status = await api("/status");
   const usedGb = (status.usedBytes / 1024 / 1024 / 1024).toFixed(2);
   const quotaGb = (status.quotaBytes / 1024 / 1024 / 1024).toFixed(0);
   const user = status.auth?.user?.name || status.auth?.user?.email || status.auth?.loginUser || "WolfBot";
   $("status").textContent = `${usedGb} GB used of ${quotaGb} GB - ${status.models.localText} - ${user}`;
+  renderTokenLedger(status.tokenLedger);
 }
 
 async function refreshTasks() {
@@ -233,6 +261,7 @@ $("chat-form").addEventListener("submit", async (event) => {
       })
     });
     addMessage("assistant", data.text || "(No response)");
+    if (data.tokenLedger) renderTokenLedger(data.tokenLedger);
     speak(data.text || "");
   } catch (error) {
     addMessage("assistant", error.message, "error");
