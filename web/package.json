@@ -1,11 +1,12 @@
 {
   "name": "wolf-server-dashboard",
-  "version": "0.5.3.1960",
+  "version": "0.6.5",
   "description": "Real-time server monitoring dashboard for WOLF",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node server.js"
+    "dev": "node server.js",
+    "test": "node --test tests/*.test.js"
   },
   "dependencies": {
     "better-sqlite3": "^11.10.0",

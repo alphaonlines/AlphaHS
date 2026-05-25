@@ -15,6 +15,7 @@ const { OAuth2Client } = require('google-auth-library');
 const si = require('systeminformation');
 const { monitorEventLoopDelay } = require('perf_hooks');
 const { installHermesDashboard } = require('./hermes-dashboard');
+const { version: ADMIN_VERSION } = require('./package.json');
 
 const PORT = process.env.PORT || 9999;
 const ADMIN_BASE_PATH = process.env.ADMIN_BASE_PATH || '/admin';
@@ -25,6 +26,12 @@ const AGENT_HUB_ADMIN_TOKEN = process.env.AGENT_HUB_ADMIN_TOKEN || '';
 const HERMES_OFFICE_INTERNAL_URL = (process.env.HERMES_OFFICE_INTERNAL_URL || 'http://192.168.4.111:3000').replace(/\/+$/, '');
 const HERMES_OFFICE_PUBLIC_PATH = (process.env.HERMES_OFFICE_PUBLIC_PATH || `${ADMIN_BASE_PATH}/office`).replace(/\/+$/, '');
 const HERMES_OFFICE_STUDIO_ACCESS_TOKEN = process.env.HERMES_OFFICE_STUDIO_ACCESS_TOKEN || '';
+const OMI_SELF_HOST_URL = (process.env.OMI_SELF_HOST_URL || 'http://192.168.4.111:18080').replace(/\/+$/, '');
+const OMI_API_BASE_URL = (process.env.OMI_API_BASE_URL || OMI_SELF_HOST_URL).replace(/\/+$/, '');
+const OMI_API_KEY = process.env.OMI_API_KEY || '';
+const OMI_DESKTOP_AGENT_URL = (process.env.OMI_DESKTOP_AGENT_URL || 'http://192.168.4.80:4317').replace(/\/+$/, '');
+const OMI_SELF_HOST_PATH = process.env.OMI_SELF_HOST_PATH || '/home/alphahs2/omi-selfhost/omi';
+const OMI_SELF_HOST_SSH_TARGET = process.env.OMI_SELF_HOST_SSH_TARGET || 'alphahs2@192.168.4.111';
 const HERMES_OFFICE_ROOT_PROXY_PATHS = [
   '/_next',
   '/office-assets',
@@ -92,6 +99,19 @@ const DEFAULT_PROJECTS = [
     notes: 'Public-facing web presence'
   }
 ];
+
+const WOLF_MODULE_REGISTRY = [
+  { id: 'pulse', label: 'Pulse', icon: 'P', section: 'WOLF modules', meta: 'signals and health', kicker: 'Signals', title: 'Pulse', pages: ['overview', 'alerts', 'activity'], enabled: true, audience: 'owner', requiredCapabilities: ['admin.overview'], portable: true, copy: 'Live health, alerts, and operating signals across WOLF surfaces.' },
+  { id: 'den', label: 'Den', icon: 'D', section: 'WOLF modules', meta: 'business rollup', kicker: 'Businesses', title: 'Den', pages: ['rollup', 'clients', 'playbooks', 'recorder'], enabled: true, audience: 'owner', requiredCapabilities: ['den.recorder.link'], portable: true, copy: 'Business and client rollups using the same Den language as future dashboards.' },
+  { id: 'pos', label: 'POS', icon: '$', section: 'WOLF modules', meta: 'commerce tools', kicker: 'Commerce', title: 'POS', pages: ['smart-calc', 'orders', 'ops'], enabled: true, audience: 'owner', requiredCapabilities: ['pos.links'], portable: true, copy: 'Commerce tools, Smart Calc links, and operational sales surfaces.' },
+  { id: 'amp', label: 'AMP', icon: 'A', section: 'WOLF modules', meta: 'marketing engine', kicker: 'Growth', title: 'AMP', pages: ['campaigns', 'content', 'analytics'], enabled: true, audience: 'owner', requiredCapabilities: ['amp.planning'], portable: true, copy: 'Marketing, content, and promotion modules across brands.' },
+  { id: 'command', label: 'Command', icon: 'C', section: 'WOLF modules', meta: 'agents and approvals', kicker: 'Owner Ops', title: 'Command', pages: ['overview', 'agents', 'tasks', 'approvals', 'systems'], enabled: true, audience: 'owner', requiredCapabilities: ['owner.approvals', 'system.health'], portable: false, copy: 'Owner-only control surface for agents, work queues, approvals, and system posture.' },
+  { id: 'hermes', label: 'Hermes', icon: 'H', section: 'Agent surfaces', meta: 'agents and relays', kicker: 'Agent Surface', title: 'Hermes', pages: ['overview', 'inbox', 'relays'], enabled: true, audience: 'owner', requiredCapabilities: ['agents.hermes'], portable: true, copy: 'In-dashboard agent operations summary. The legacy Hermes page stays separate until this shell absorbs its controls.' },
+  { id: 'omi', label: 'Omi', icon: 'O', section: 'Agent surfaces', meta: 'desktop memory', kicker: 'Second Brain', title: 'Omi', pages: ['overview', 'timeline', 'conversations', 'memories', 'actions', 'capture', 'settings'], enabled: true, audience: 'owner', requiredCapabilities: ['omi.self_host', 'omi.capture', 'omi.import'], portable: true, copy: 'Local-first second-brain module for screen/audio capture, memories, summaries, and approved imports.' },
+  { id: 'office', label: 'Office', icon: 'R', section: 'Agent surfaces', meta: '3D workspace', kicker: 'Workspace', title: 'Office', pages: ['overview', 'rooms', 'presence'], enabled: true, audience: 'owner', requiredCapabilities: ['office.proxy'], portable: true, copy: 'In-dashboard workspace summary so Office stays inside Owner Ops instead of jumping to another style.' },
+  { id: 'settings', label: 'Settings', icon: 'S', section: 'Agent surfaces', meta: 'access and plug-ins', kicker: 'Admin', title: 'Settings', pages: ['access', 'modules', 'roadmap'], enabled: true, audience: 'owner', requiredCapabilities: ['admin.settings'], portable: false, copy: 'Owner-only controls for who can see what, and which modules plug into each dashboard.' }
+];
+
 const DEFAULT_FLEET_NODES = [
   { id: 'msi-laptop', name: 'MSI Laptop', ip: '192.168.4.80', role: 'Windows AI Laptop', ports: [3389, 22, 11434], osType: 'windows', sshUser: 'antho' },
   { id: 'rogflow', name: 'rogflow', ip: '192.168.4.45', role: 'Windows Node', ports: [22, 3389], osType: 'windows', sshUser: 'antho' },
@@ -264,6 +284,39 @@ db.exec(`
 db.exec(`
   CREATE INDEX IF NOT EXISTS idx_client_performance_bucket
   ON client_performance(bucket_minute);
+`);
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS module_settings (
+    tenant_id TEXT NOT NULL DEFAULT 'owner',
+    module_id TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    settings_json TEXT NOT NULL DEFAULT '{}',
+    updated_by TEXT,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (tenant_id, module_id)
+  );
+
+  CREATE TABLE IF NOT EXISTS module_action_queue (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    tenant_id TEXT NOT NULL DEFAULT 'owner',
+    module_id TEXT NOT NULL,
+    action_type TEXT NOT NULL,
+    target TEXT NOT NULL,
+    source_type TEXT NOT NULL,
+    source_id TEXT,
+    title TEXT NOT NULL,
+    body TEXT,
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    status TEXT NOT NULL DEFAULT 'pending_approval',
+    requested_by TEXT,
+    created_at TEXT NOT NULL,
+    decided_at TEXT,
+    decided_by TEXT
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_module_action_queue_module_created
+  ON module_action_queue(module_id, created_at DESC);
 `);
 
 const insertUserStatement = db.prepare(`
@@ -603,6 +656,38 @@ const countUsersByStatusStatement = db.prepare(`
   FROM users
 `);
 
+const getModuleSettingStatement = db.prepare(`
+  SELECT tenant_id, module_id, enabled, settings_json, updated_by, updated_at
+  FROM module_settings
+  WHERE tenant_id = ? AND module_id = ?
+`);
+const upsertModuleSettingStatement = db.prepare(`
+  INSERT INTO module_settings (tenant_id, module_id, enabled, settings_json, updated_by, updated_at)
+  VALUES (@tenant_id, @module_id, @enabled, @settings_json, @updated_by, @updated_at)
+  ON CONFLICT(tenant_id, module_id) DO UPDATE SET
+    enabled = excluded.enabled,
+    settings_json = excluded.settings_json,
+    updated_by = excluded.updated_by,
+    updated_at = excluded.updated_at
+`);
+const insertModuleActionStatement = db.prepare(`
+  INSERT INTO module_action_queue (
+    tenant_id, module_id, action_type, target, source_type, source_id, title, body,
+    payload_json, status, requested_by, created_at
+  ) VALUES (
+    @tenant_id, @module_id, @action_type, @target, @source_type, @source_id, @title, @body,
+    @payload_json, @status, @requested_by, @created_at
+  )
+`);
+const listModuleActionsStatement = db.prepare(`
+  SELECT id, tenant_id, module_id, action_type, target, source_type, source_id, title, body,
+    payload_json, status, requested_by, created_at, decided_at, decided_by
+  FROM module_action_queue
+  WHERE module_id = ?
+  ORDER BY created_at DESC, id DESC
+  LIMIT ?
+`);
+
 // Store dashboard historical data in memory for chart backfill.
 let historicalData = [];
 let latestAdminSnapshot = null;
@@ -733,6 +818,7 @@ app.get('/api/auth/session', (req, res) => {
     superUserConfigured: SUPER_USER_EMAILS.size > 0,
     adminAllowedEmail: Array.from(ADMIN_ALLOWED_EMAILS)[0] || null,
     adminRestrictedToSuperUsers: true,
+    adminVersion: ADMIN_VERSION,
     user: req.session.user || null
   });
 });
@@ -916,6 +1002,7 @@ app.get('/api/admin/overview', requireSuperUser, async (_req, res) => {
     const recentEvents = getRecentEvents(20);
     res.json({
       ok: true,
+      version: ADMIN_VERSION,
       now: nowIso(),
       stats,
       specs,
@@ -1114,6 +1201,166 @@ app.post('/api/admin/deploy', requireSuperUser, async (req, res) => {
   }
 });
 
+
+
+app.get('/api/admin/modules', requireSuperUser, async (_req, res) => {
+  res.json({
+    ok: true,
+    tenantId: 'owner',
+    userId: 'owner',
+    modules: getEnabledModulesForTenant('owner')
+  });
+});
+
+app.get('/api/admin/modules/:id/status', requireSuperUser, async (req, res) => {
+  const moduleId = normalizeModuleId(req.params.id);
+  const mod = WOLF_MODULE_REGISTRY.find((item) => item.id === moduleId);
+  if (!mod) return res.status(404).json({ ok: false, error: 'Module not found.' });
+
+  try {
+    const status = moduleId === 'omi' ? await getOmiModuleStatus() : getGenericModuleStatus(mod);
+    res.json({ ok: true, tenantId: 'owner', moduleId, status });
+  } catch (error) {
+    console.error(`Error fetching module status for ${moduleId}:`, error);
+    res.status(500).json({ ok: false, error: 'Failed to fetch module status.' });
+  }
+});
+
+app.patch('/api/admin/modules/:id/settings', requireSuperUser, (req, res) => {
+  const moduleId = normalizeModuleId(req.params.id);
+  const mod = WOLF_MODULE_REGISTRY.find((item) => item.id === moduleId);
+  if (!mod) return res.status(404).json({ ok: false, error: 'Module not found.' });
+
+  const current = getModuleSetting('owner', moduleId);
+  const requestedEnabled = typeof req.body?.enabled === 'boolean' ? req.body.enabled : Boolean(current.enabled);
+  const safeSettings = sanitizeModuleSettings(req.body?.settings || {});
+  const mergedSettings = { ...current.settings, ...safeSettings };
+  const timestamp = nowIso();
+
+  upsertModuleSettingStatement.run({
+    tenant_id: 'owner',
+    module_id: moduleId,
+    enabled: requestedEnabled ? 1 : 0,
+    settings_json: JSON.stringify(mergedSettings),
+    updated_by: req.session.user.email,
+    updated_at: timestamp
+  });
+
+  res.json({ ok: true, module: mergeModuleSetting(mod, getModuleSetting('owner', moduleId)) });
+});
+
+app.get('/api/admin/modules/:id/actions', requireSuperUser, (req, res) => {
+  const moduleId = normalizeModuleId(req.params.id);
+  const limit = Math.min(Math.max(Number(req.query?.limit || 25), 1), 100);
+  res.json({ ok: true, actions: listModuleActionsStatement.all(moduleId, limit).map(formatModuleAction) });
+});
+
+app.post('/api/admin/omi/import', requireSuperUser, (req, res) => {
+  const allowedTargets = new Set(['wolf_task', 'den', 'memory', 'team_hub']);
+  const target = String(req.body?.target || '').trim();
+  if (!allowedTargets.has(target)) return res.status(400).json({ ok: false, error: 'Invalid import target.' });
+
+  const title = String(req.body?.title || '').trim().slice(0, 180);
+  if (!title) return res.status(400).json({ ok: false, error: 'Title is required.' });
+
+  const timestamp = nowIso();
+  const payload = {
+    itemType: String(req.body?.itemType || 'omi_item').slice(0, 80),
+    source: 'omi',
+    raw: req.body?.payload || null
+  };
+  const result = insertModuleActionStatement.run({
+    tenant_id: 'owner',
+    module_id: 'omi',
+    action_type: 'import',
+    target,
+    source_type: String(req.body?.itemType || 'omi_item').slice(0, 80),
+    source_id: String(req.body?.itemId || '').slice(0, 160) || null,
+    title,
+    body: String(req.body?.body || '').slice(0, 4000) || null,
+    payload_json: JSON.stringify(payload),
+    status: 'pending_approval',
+    requested_by: req.session.user.email,
+    created_at: timestamp
+  });
+
+  res.json({
+    ok: true,
+    action: formatModuleAction({
+      id: result.lastInsertRowid,
+      tenant_id: 'owner',
+      module_id: 'omi',
+      action_type: 'import',
+      target,
+      source_type: payload.itemType,
+      source_id: String(req.body?.itemId || '').slice(0, 160) || null,
+      title,
+      body: String(req.body?.body || '').slice(0, 4000) || null,
+      payload_json: JSON.stringify(payload),
+      status: 'pending_approval',
+      requested_by: req.session.user.email,
+      created_at: timestamp,
+      decided_at: null,
+      decided_by: null
+    })
+  });
+});
+
+app.get('/api/admin/omi/overview', requireSuperUser, async (_req, res) => {
+  const configured = Boolean(OMI_API_KEY);
+  const status = await getOmiModuleStatus().catch((error) => ({ state: 'error', error: String(error?.message || error) }));
+
+  if (!configured) {
+    return res.json({
+      ok: true,
+      configured: false,
+      baseUrl: OMI_API_BASE_URL,
+      appUrl: 'https://app.omi.me',
+      docsUrl: 'https://docs.omi.me/api-reference/introduction',
+      message: 'Set OMI_API_KEY in /home/alphahs/WOLF-CENTRAL.env or /home/alphahs/web/.env, then restart wolf-admin.',
+      status,
+      imports: listModuleActionsStatement.all('omi', 12).map(formatModuleAction),
+      timeline: [],
+      conversations: [],
+      memories: [],
+      actionItems: [],
+      folders: []
+    });
+  }
+
+  try {
+    const [conversations, memories, actionItems, folders] = await Promise.all([
+      fetchOmiJson('/v1/dev/user/conversations?limit=8&include_transcript=false'),
+      fetchOmiJson('/v1/dev/user/memories?limit=8'),
+      fetchOmiJson('/v1/dev/user/action-items?limit=12'),
+      fetchOmiJson('/v1/dev/user/folders')
+    ]);
+
+    res.json({
+      ok: true,
+      configured: true,
+      baseUrl: OMI_API_BASE_URL,
+      appUrl: 'https://app.omi.me',
+      docsUrl: 'https://docs.omi.me/api-reference/introduction',
+      conversations: Array.isArray(conversations) ? conversations : [],
+      memories: Array.isArray(memories) ? memories : [],
+      actionItems: Array.isArray(actionItems) ? actionItems : [],
+      folders: Array.isArray(folders) ? folders : [],
+      status,
+      imports: listModuleActionsStatement.all('omi', 12).map(formatModuleAction),
+      timeline: buildOmiTimeline(conversations, memories, actionItems)
+    });
+  } catch (error) {
+    console.error('Error fetching Omi overview:', error);
+    res.status(error.statusCode || 502).json({
+      ok: false,
+      configured: true,
+      baseUrl: OMI_API_BASE_URL,
+      error: error.publicMessage || 'Failed to fetch Omi data.'
+    });
+  }
+});
+
 app.get('/api/admin/projects', requireSuperUser, async (_req, res) => {
   try {
     const projects = await Promise.all(adminProjects.map(probeProjectHealth));
@@ -1170,17 +1417,22 @@ app.get('/api/stats', requireApprovedUser, async (req, res) => {
   }
 });
 
-app.get('/health', (req, res) => {
-  res.json({
+function healthPayload() {
+  return {
     status: 'OK',
     uptime: process.uptime(),
+    version: ADMIN_VERSION,
     auth: {
       googleConfigured: Boolean(GOOGLE_CLIENT_ID),
       allowedDomain: ALLOWED_GOOGLE_DOMAIN,
       ownerConfigured: OWNER_EMAILS.size > 0,
       superUserConfigured: SUPER_USER_EMAILS.size > 0
     }
-  });
+  };
+}
+
+app.get(['/health', `${ADMIN_BASE_PATH}/health`], (_req, res) => {
+  res.json(healthPayload());
 });
 
 // Only expose explicit public assets. Never serve the app root, source files, .env, or data/*.sqlite.
@@ -1254,6 +1506,197 @@ setInterval(() => {
 setInterval(() => {
   refreshLocalMonitorCaches().catch(() => {});
 }, 30000);
+
+
+
+function normalizeModuleId(value) {
+  return String(value || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 80);
+}
+
+function getModuleSetting(tenantId, moduleId) {
+  const row = getModuleSettingStatement.get(tenantId, moduleId);
+  if (!row) return { tenantId, moduleId, enabled: true, settings: {}, updatedAt: null, updatedBy: null };
+  return {
+    tenantId: row.tenant_id,
+    moduleId: row.module_id,
+    enabled: row.enabled !== 0,
+    settings: safeJson(row.settings_json, {}),
+    updatedAt: row.updated_at,
+    updatedBy: row.updated_by
+  };
+}
+
+function mergeModuleSetting(mod, setting) {
+  return {
+    id: mod.id,
+    label: mod.label,
+    icon: mod.icon,
+    section: mod.section,
+    meta: mod.meta,
+    kicker: mod.kicker,
+    title: mod.title,
+    pages: mod.pages,
+    enabled: mod.enabled !== false && setting.enabled !== false,
+    audience: mod.audience,
+    requiredCapabilities: mod.requiredCapabilities || [],
+    portable: Boolean(mod.portable),
+    tenantId: setting.tenantId || 'owner',
+    settings: setting.settings || {},
+    copy: mod.copy
+  };
+}
+
+function getEnabledModulesForTenant(tenantId) {
+  return WOLF_MODULE_REGISTRY
+    .map((mod) => mergeModuleSetting(mod, getModuleSetting(tenantId, mod.id)))
+    .filter((mod) => mod.enabled);
+}
+
+function sanitizeModuleSettings(settings) {
+  const out = {};
+  for (const [key, value] of Object.entries(settings || {})) {
+    if (/secret|token|key|password|credential/i.test(key)) continue;
+    if (typeof value === 'string') out[key] = value.slice(0, 500);
+    else if (typeof value === 'boolean' || typeof value === 'number') out[key] = value;
+    else if (Array.isArray(value)) out[key] = value.slice(0, 20).map((item) => String(item).slice(0, 120));
+  }
+  return out;
+}
+
+function getGenericModuleStatus(mod) {
+  return {
+    state: 'ready',
+    label: mod.label,
+    tenantId: 'owner',
+    portable: Boolean(mod.portable),
+    capabilities: mod.requiredCapabilities || []
+  };
+}
+
+async function getOmiModuleStatus() {
+  const [apiHealth, desktopHealth] = await Promise.all([
+    probeHttp(`${OMI_API_BASE_URL}/health`, 2500),
+    probeHttp(`${OMI_DESKTOP_AGENT_URL}/health`, 1500)
+  ]);
+  const selfHostPathExists = await checkRemotePath(OMI_SELF_HOST_SSH_TARGET, OMI_SELF_HOST_PATH);
+  return {
+    state: apiHealth.ok ? 'online' : (OMI_API_KEY ? 'configured_offline' : 'setup_needed'),
+    tenantId: 'owner',
+    apiBaseUrl: OMI_API_BASE_URL,
+    selfHostUrl: OMI_SELF_HOST_URL,
+    selfHostPath: OMI_SELF_HOST_PATH,
+    selfHostSshTarget: OMI_SELF_HOST_SSH_TARGET,
+    selfHostPathExists,
+    apiKeyConfigured: Boolean(OMI_API_KEY),
+    backend: apiHealth,
+    pusher: { state: process.env.OMI_PUSHER_URL || process.env.HOSTED_PUSHER_API_URL ? 'configured' : 'not_configured' },
+    transcription: {
+      mode: 'local-first',
+      whisperMeetily: process.env.MEETILY_WHISPER_URL || 'http://127.0.0.1:8178',
+      fallback: 'Omi default Deepgram path can be enabled with DEEPGRAM_API_KEY.'
+    },
+    summarization: {
+      mode: 'local-first',
+      ollama: process.env.OLLAMA_NODE_MSI_URL || 'http://192.168.4.80:11434'
+    },
+    desktopAgent: {
+      url: OMI_DESKTOP_AGENT_URL,
+      ...desktopHealth
+    }
+  };
+}
+
+
+async function checkRemotePath(target, remotePath) {
+  try {
+    await runCommand('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=3', target, `test -d ${shellQuote(remotePath)}`], 5000);
+    return true;
+  } catch (_error) {
+    return false;
+  }
+}
+
+function shellQuote(value) {
+  return `'${String(value).replace(/'/g, `'\\''`)}'`;
+}
+
+async function probeHttp(url, timeoutMs) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    return { ok: response.ok, status: response.status, url };
+  } catch (error) {
+    return { ok: false, status: null, url, error: String(error?.message || error) };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function buildOmiTimeline(conversations, memories, actionItems) {
+  const rows = [];
+  for (const item of Array.isArray(conversations) ? conversations : []) rows.push({ type: 'conversation', ...item });
+  for (const item of Array.isArray(memories) ? memories : []) rows.push({ type: 'memory', ...item });
+  for (const item of Array.isArray(actionItems) ? actionItems : []) rows.push({ type: 'action', ...item });
+  return rows
+    .sort((a, b) => new Date(b.created_at || b.started_at || b.updated_at || 0) - new Date(a.created_at || a.started_at || a.updated_at || 0))
+    .slice(0, 30);
+}
+
+function formatModuleAction(row) {
+  return {
+    id: row.id,
+    tenantId: row.tenant_id,
+    moduleId: row.module_id,
+    actionType: row.action_type,
+    target: row.target,
+    sourceType: row.source_type,
+    sourceId: row.source_id,
+    title: row.title,
+    body: row.body,
+    payload: safeJson(row.payload_json, {}),
+    status: row.status,
+    requestedBy: row.requested_by,
+    createdAt: row.created_at,
+    decidedAt: row.decided_at,
+    decidedBy: row.decided_by
+  };
+}
+
+function safeJson(value, fallback) {
+  try { return value ? JSON.parse(value) : fallback; } catch (_error) { return fallback; }
+}
+
+async function fetchOmiJson(pathname) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  try {
+    const response = await fetch(`${OMI_API_BASE_URL}${pathname}`, {
+      headers: {
+        Authorization: `Bearer ${OMI_API_KEY}`,
+        Accept: 'application/json'
+      },
+      signal: controller.signal
+    });
+    const text = await response.text();
+    let payload = null;
+    if (text) {
+      try { payload = JSON.parse(text); } catch (_error) { payload = text; }
+    }
+    if (!response.ok) {
+      const error = new Error(`Omi API returned ${response.status}`);
+      error.statusCode = response.status === 401 || response.status === 403 ? 502 : response.status;
+      error.publicMessage = response.status === 401 || response.status === 403
+        ? 'Omi rejected the configured API key. Create a fresh Developer key in the Omi app.'
+        : `Omi API returned ${response.status}.`;
+      error.payload = payload;
+      throw error;
+    }
+    return payload;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 async function fetchStats() {
   const [cpu, mem, disk, network, uptime, sessionCount, userStatusCounts] = await Promise.all([
