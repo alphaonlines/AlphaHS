@@ -23,7 +23,7 @@ test('admin landing inline script parses as JavaScript', () => {
 
 test('admin version is aligned across static surfaces', () => {
   const version = JSON.parse(read('package.json')).version;
-  assert.equal(version, '0.6.5');
+  assert.equal(version, '0.5.27.1903');
   for (const file of ['index.html', 'admin-landing.html', 'hermes-admin.html']) {
     const text = read(file);
     assert.match(text, new RegExp(`v${version.replace(/\./g, '\\.')}|WOLF Admin v${version.replace(/\./g, '\\.')}`), `${file} should display current version`);
@@ -45,4 +45,108 @@ test('server exposes versioned health payload and admin health alias in source',
   assert.match(server, /function healthPayload\(\)/);
   assert.match(server, /app\.get\(\['\/health', `\$\{ADMIN_BASE_PATH\}\/health`\]/);
   assert.match(server, /version: ADMIN_VERSION/);
+});
+
+test('server exposes owner-only top-error endpoint analytics', () => {
+  const server = read('server.js');
+  assert.match(server, /app\.get\('\/api\/admin\/errors', requireSuperUser/);
+  assert.match(server, /function getTopErrorRoutes\(windowMinutes/);
+  assert.match(server, /function getRecentErrorEvents\(limit/);
+  assert.match(server, /SUM\(error_count\) AS error_count/);
+  assert.match(server, /WHERE bucket_minute >= \?\s+AND error_count > 0/s);
+});
+
+test('admin landing loads and renders error drilldowns', () => {
+  const html = read('admin-landing.html');
+  assert.match(html, /errors: null/);
+  assert.match(html, /loadErrors\(\)/);
+  assert.match(html, /api\/admin\/errors\?minutes=/);
+  assert.match(html, /renderErrors\(\)/);
+  assert.match(html, /Top failing routes/);
+  assert.match(html, /Recent warnings and errors/);
+});
+
+test('sidebar auto-expands on hover and collapses on mouse off', () => {
+  const html = read('admin-landing.html');
+  assert.match(html, /const sidebar = document\.querySelector\('\.sidebar'\)/);
+  assert.match(html, /sidebar\.addEventListener\('mouseenter', openSidebar\)/);
+  assert.match(html, /sidebar\.addEventListener\('mouseleave', collapseSidebar\)/);
+  assert.match(html, /document\.body\.classList\.remove\('sidebar-collapsed'\)/);
+  assert.match(html, /document\.body\.classList\.add\('sidebar-collapsed'\)/);
+});
+
+test('project registry includes safe owner deep links and dashboard renders them', () => {
+  const server = read('server.js');
+  const html = read('admin-landing.html');
+  assert.match(server, /deepLinks: \[/);
+  assert.match(server, /Admin home/);
+  assert.match(server, /FD Dashboard/);
+  assert.match(html, /renderProjectLinks\(/);
+  assert.match(html, /project\.deepLinks/);
+});
+
+
+test('server exposes protected WOLF agent router endpoints', () => {
+  const server = read('server.js');
+  assert.match(server, /const WOLF_AGENT_ROSTER = \[/);
+  for (const name of ['Malik', 'Nia', 'Avery', 'Stone', 'Kali', 'Cassandra', 'Mason']) {
+    assert.match(server, new RegExp(name));
+  }
+  assert.match(server, /app\.get\('\/api\/admin\/agents', requireSuperUser/);
+  assert.match(server, /app\.get\('\/api\/admin\/agents\/:agentId\/health', requireSuperUser/);
+  assert.match(server, /app\.post\('\/api\/admin\/agents\/:agentId\/message', requireSuperUser/);
+  assert.match(server, /function probeWolfAgentHealth\(agent\)/);
+  assert.match(server, /function sendWolfAgentMessage\(agent, message\)/);
+  assert.match(server, /WOLF_AGENT_MESSAGE_TIMEOUT_MS/);
+  assert.match(server, /WOLF_AGENT_\$\{agent\.id\.toUpperCase\(\)\}_API_KEY/);
+});
+
+test('command agents tab renders live roster, specs, and message controls', () => {
+  const html = read('admin-landing.html');
+  assert.match(html, /renderCommandAgents\(\)/);
+  assert.match(html, /loadAgents\(\)/);
+  assert.match(html, /api\/admin\/agents/);
+  assert.match(html, /api\/admin\/agents\/\$\{encodeURIComponent\(agentId\)\}\/health/);
+  assert.match(html, /api\/admin\/agents\/\$\{encodeURIComponent\(agentId\)\}\/message/);
+  assert.match(html, /data-agent-picker/);
+  assert.match(html, /data-command-agent/);
+  assert.match(html, /Target agent/);
+  assert.match(html, /Press Enter to send; use Shift\+Enter for a new line\./);
+  assert.match(html, /event\.key === 'Enter' && !event\.shiftKey/);
+  assert.match(html, /form\?\.requestSubmit\(\)/);
+  assert.match(html, /Send to Hermes agent/);
+  assert.match(html, /message token needed/);
+  assert.match(html, /Sending to \$\{targetName\}/);
+  assert.match(html, /Type a message before sending\./);
+  assert.match(html, /agentThread/);
+  assert.match(html, /agent-feed/);
+  assert.match(html, /agent-bubble/);
+  assert.doesNotMatch(html, /Latest agent response/);
+  assert.doesNotMatch(html, /<section class=\"card pad span-12\"><h2>Agents<\/h2>/);
+  assert.match(html, /card pad span-12\"><form class=\"agent-compose/);
+  assert.match(html, /card pad span-12\"><h2>\$\{esc\(selected\?\.name \|\| 'Agent'\)\} system/);
+});
+
+
+test('admin shell removes dead menu buttons and placeholder blocks', () => {
+  const html = read('admin-landing.html');
+  assert.doesNotMatch(html, /id="mobile-menu"/);
+  assert.doesNotMatch(html, /id="sidebar-toggle"/);
+  assert.doesNotMatch(html, /document\.getElementById\('mobile-menu'\)/);
+  assert.doesNotMatch(html, /document\.getElementById\('sidebar-toggle'\)/);
+  assert.doesNotMatch(html, /WOLF layout standard/);
+  assert.doesNotMatch(html, /prototype: local draft/);
+  assert.doesNotMatch(html, /Queue task/);
+  assert.match(html, /Open Command Agents/);
+  assert.match(html, /data-jump-page="agents"/);
+});
+
+
+test('admin hero live pulse only appears on Pulse module', () => {
+  const html = read('admin-landing.html');
+  assert.match(html, /\.hero \{\s*display: none;/);
+  assert.match(html, /body\.pulse-module \.hero \{ display: grid; \}/);
+  assert.match(html, /document\.body\.classList\.toggle\('pulse-module', state\.module === 'pulse'\)/);
+  assert.match(html, /<h2>Live pulse<\/h2>/);
+  assert.match(html, /id="live-metrics"/);
 });

@@ -78,7 +78,12 @@ const DEFAULT_PROJECTS = [
     kind: 'admin',
     appUrl: 'https://wolf.discount/admin',
     healthUrl: 'http://127.0.0.1:9999/health',
-    notes: 'Primary owner control center'
+    notes: 'Primary owner control center',
+    deepLinks: [
+      { label: 'Admin home', url: 'https://wolf.discount/admin', kind: 'admin' },
+      { label: 'Hermes control plane', url: 'https://wolf.discount/admin/hermes', kind: 'agents' },
+      { label: 'Health', url: 'https://wolf.discount/admin/health', kind: 'health' }
+    ]
   },
   {
     id: 'fd-dashboard',
@@ -87,7 +92,11 @@ const DEFAULT_PROJECTS = [
     kind: 'dashboard',
     appUrl: 'https://furnituredistributors.wolf.discount/fd/',
     healthUrl: 'http://127.0.0.1:5057/health',
-    notes: 'Main internal operations dashboard'
+    notes: 'Main internal operations dashboard',
+    deepLinks: [
+      { label: 'FD Dashboard', url: 'https://furnituredistributors.wolf.discount/fd/', kind: 'dashboard' },
+      { label: 'FD API health', url: 'https://furnituredistributors.wolf.discount/fd/api/health', kind: 'health' }
+    ]
   },
   {
     id: 'fd-public-site',
@@ -96,9 +105,31 @@ const DEFAULT_PROJECTS = [
     kind: 'website',
     appUrl: 'https://furnituredistributors.wolf.discount/',
     healthUrl: 'https://furnituredistributors.wolf.discount/',
-    notes: 'Public-facing web presence'
+    notes: 'Public-facing web presence',
+    deepLinks: [
+      { label: 'Public site', url: 'https://furnituredistributors.wolf.discount/', kind: 'website' }
+    ]
   }
 ];
+
+
+const WOLF_AGENT_TIMEOUT_MS = Math.min(Math.max(Number(process.env.WOLF_AGENT_TIMEOUT_MS || 5000), 1000), 30000);
+const WOLF_AGENT_MESSAGE_TIMEOUT_MS = Math.min(Math.max(Number(process.env.WOLF_AGENT_MESSAGE_TIMEOUT_MS || 60000), 5000), 180000);
+const WOLF_AGENT_DEFAULT_MODEL = process.env.WOLF_AGENT_DEFAULT_MODEL || 'default';
+const WOLF_AGENT_ROSTER = [
+  { id: 'malik', name: 'Malik', machine: 'AlphaBS', host: '192.168.4.187', port: 8642, profile: 'malik', role: 'Docker Swarm worker / backend systems lane', specialty: 'Worker-node operations, service health, and Docker/Swarmside execution.' },
+  { id: 'nia', name: 'Nia', machine: 'AlphaBS1', host: '192.168.4.174', port: 8642, profile: 'nia', role: 'Docker Swarm lab manager / HA lead', specialty: 'Swarm leadership, HA posture, and lab orchestration.' },
+  { id: 'avery', name: 'Avery', machine: '', host: '', port: 8642, profile: 'avery', role: 'HR/docs coordinator and team-state keeper', specialty: 'People docs, Team Hub state, inbox/outbox, and operating summaries.' },
+  { id: 'stone', name: 'Stone', machine: 'AlphaHS', host: '192.168.4.129', port: 8642, profile: 'harper', role: 'Public/live persona lane', specialty: 'Production communication route and public-facing persona operations.' },
+  { id: 'kali', name: 'Kali', machine: '', host: '', port: 8642, profile: 'kali', role: 'Implementation / code operations lane', specialty: 'Software changes, experiments, and verification work.' },
+  { id: 'cassandra', name: 'Cassandra', machine: '', host: '', port: 8642, profile: 'cassandra', role: 'Executive operator and priority filter', specialty: 'Planning, delegation, priority triage, and decision support.' },
+  { id: 'mason', name: 'Mason', machine: 'MSILaptop', host: '192.168.4.80', port: 8642, profile: 'mason', role: 'Hardware / local AI / server specialist', specialty: 'Hardware diagnostics, local AI runtime, gateways, thermals, and server health.' }
+].map((agent) => ({
+  ...agent,
+  baseUrl: (process.env[`WOLF_AGENT_${agent.id.toUpperCase()}_URL`] || (agent.host ? `http://${agent.host}:${agent.port || 8642}` : '')).replace(/\/+$/, ''),
+  apiKeyEnv: `WOLF_AGENT_${agent.id.toUpperCase()}_API_KEY`,
+  modelEnv: `WOLF_AGENT_${agent.id.toUpperCase()}_MODEL`
+}));
 
 const WOLF_MODULE_REGISTRY = [
   { id: 'pulse', label: 'Pulse', icon: 'P', section: 'WOLF modules', meta: 'signals and health', kicker: 'Signals', title: 'Pulse', pages: ['overview', 'alerts', 'activity'], enabled: true, audience: 'owner', requiredCapabilities: ['admin.overview'], portable: true, copy: 'Live health, alerts, and operating signals across WOLF surfaces.' },
@@ -1073,6 +1104,24 @@ app.get('/api/admin/performance', requireSuperUser, async (req, res) => {
   }
 });
 
+app.get('/api/admin/errors', requireSuperUser, (req, res) => {
+  try {
+    const windowMinutes = Math.min(Math.max(Number(req.query?.minutes || 180), 15), 24 * 60);
+    const limit = Math.min(Math.max(Number(req.query?.limit || 25), 1), 100);
+    res.json({
+      ok: true,
+      windowMinutes,
+      now: nowIso(),
+      summary: getRequestSummary(windowMinutes),
+      topRoutes: getTopErrorRoutes(windowMinutes),
+      recentEvents: getRecentErrorEvents(limit)
+    });
+  } catch (error) {
+    console.error('Error fetching admin errors:', error);
+    res.status(500).json({ error: 'Failed to fetch admin error analytics.' });
+  }
+});
+
 app.post('/api/admin/client-performance', requireSuperUser, (req, res) => {
   const pagePath = String(req.body?.pagePath || '').trim().slice(0, 160);
 
@@ -1361,6 +1410,50 @@ app.get('/api/admin/omi/overview', requireSuperUser, async (_req, res) => {
   }
 });
 
+
+app.get('/api/admin/agents', requireSuperUser, async (_req, res) => {
+  res.json({
+    ok: true,
+    agents: WOLF_AGENT_ROSTER.map(serializeWolfAgent)
+  });
+});
+
+app.get('/api/admin/agents/:agentId/health', requireSuperUser, async (req, res) => {
+  const agent = getWolfAgent(req.params.agentId);
+  if (!agent) return res.status(404).json({ ok: false, error: 'Agent not found.' });
+  const status = await probeWolfAgentHealth(agent);
+  res.status(status.ok || status.status === 'route-missing' ? 200 : 502).json(status);
+});
+
+app.post('/api/admin/agents/:agentId/message', requireSuperUser, async (req, res) => {
+  const agent = getWolfAgent(req.params.agentId);
+  if (!agent) return res.status(404).json({ ok: false, error: 'Agent not found.' });
+  const message = String(req.body?.message || '').trim();
+  if (!message) return res.status(400).json({ ok: false, error: 'Message is required.' });
+  if (message.length > 12000) return res.status(400).json({ ok: false, error: 'Message is too long. Keep it under 12,000 characters.' });
+
+  try {
+    const result = await sendWolfAgentMessage(agent, message);
+    res.json({
+      ok: true,
+      agent: serializeWolfAgent(agent),
+      route: agent.baseUrl,
+      durationMs: result.durationMs,
+      model: result.model,
+      reply: result.reply,
+      receivedAt: nowIso()
+    });
+  } catch (error) {
+    const status = error.statusCode === 409 ? 409 : error.statusCode === 401 || error.statusCode === 403 ? 502 : 502;
+    res.status(status).json({
+      ok: false,
+      agent: serializeWolfAgent(agent),
+      route: agent.baseUrl || null,
+      error: error.statusCode === 409 ? error.message : normalizeAgentError(error)
+    });
+  }
+});
+
 app.get('/api/admin/projects', requireSuperUser, async (_req, res) => {
   try {
     const projects = await Promise.all(adminProjects.map(probeProjectHealth));
@@ -1618,6 +1711,172 @@ async function checkRemotePath(target, remotePath) {
 
 function shellQuote(value) {
   return `'${String(value).replace(/'/g, `'\\''`)}'`;
+}
+
+
+function getWolfAgent(agentId) {
+  const normalized = normalizeModuleId(agentId);
+  return WOLF_AGENT_ROSTER.find((agent) => agent.id === normalized) || null;
+}
+
+function serializeWolfAgent(agent) {
+  return {
+    id: agent.id,
+    name: agent.name,
+    machine: agent.machine || '',
+    host: agent.host || '',
+    port: agent.port || null,
+    profile: agent.profile || '',
+    role: agent.role || '',
+    specialty: agent.specialty || '',
+    endpointConfigured: Boolean(agent.baseUrl),
+    messageConfigured: Boolean(process.env[agent.apiKeyEnv]),
+    status: agent.baseUrl ? 'unchecked' : 'route-missing'
+  };
+}
+
+function sanitizeHermesHealthPayload(payload) {
+  const source = payload && typeof payload === 'object' ? payload : {};
+  const platforms = source.platforms && typeof source.platforms === 'object'
+    ? Object.fromEntries(Object.entries(source.platforms).map(([key, value]) => [
+        key,
+        {
+          state: value?.state || null,
+          errorCode: value?.error_code || value?.errorCode || null,
+          updatedAt: value?.updated_at || value?.updatedAt || null
+        }
+      ]))
+    : {};
+  return {
+    status: source.status || null,
+    platform: source.platform || null,
+    version: source.version || source.hermes_version || source.hermesVersion || null,
+    gatewayState: source.gateway_state || source.gatewayState || null,
+    activeAgents: Number.isFinite(Number(source.active_agents ?? source.activeAgents)) ? Number(source.active_agents ?? source.activeAgents) : null,
+    exitReason: source.exit_reason || source.exitReason || null,
+    updatedAt: source.updated_at || source.updatedAt || null,
+    uptimeSeconds: Number.isFinite(Number(source.uptime ?? source.uptimeSeconds)) ? Number(source.uptime ?? source.uptimeSeconds) : null,
+    pid: Number.isFinite(Number(source.pid)) ? Number(source.pid) : null,
+    platforms
+  };
+}
+
+function normalizeAgentError(error) {
+  if (error?.name === 'AbortError') return 'Timed out contacting target Hermes API.';
+  if (error?.statusCode === 401 || error?.statusCode === 403) return 'Target Hermes API rejected the configured credentials.';
+  if (error?.statusCode && error?.message) return `Target Hermes API error: ${String(error.message).slice(0, 600)}`;
+  if (error?.statusCode) return `Target Hermes API returned HTTP ${error.statusCode}.`;
+  return 'Target Hermes API is unreachable.';
+}
+
+async function fetchJsonWithTimeout(url, options = {}, timeoutMs = WOLF_AGENT_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, { ...options, signal: controller.signal });
+    const text = await response.text();
+    let data = null;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch (_error) {
+        data = { raw: text.slice(0, 4000) };
+      }
+    }
+    if (!response.ok) {
+      const error = new Error(data?.error?.message || data?.error || `HTTP ${response.status}`);
+      error.statusCode = response.status;
+      error.payload = data;
+      throw error;
+    }
+    return data;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function probeWolfAgentHealth(agent) {
+  const safeAgent = serializeWolfAgent(agent);
+  if (!agent.baseUrl) {
+    return { ok: true, agent: safeAgent, status: 'route-missing', checkedAt: nowIso(), error: 'No Hermes API route is configured for this agent yet.', health: {} };
+  }
+
+  try {
+    let detail = null;
+    try {
+      detail = await fetchJsonWithTimeout(`${agent.baseUrl}/health/detailed`, {}, WOLF_AGENT_TIMEOUT_MS);
+    } catch (_detailError) {
+      detail = await fetchJsonWithTimeout(`${agent.baseUrl}/health`, {}, WOLF_AGENT_TIMEOUT_MS);
+    }
+    return {
+      ok: true,
+      agent: { ...safeAgent, status: 'online' },
+      status: 'online',
+      route: agent.baseUrl,
+      checkedAt: nowIso(),
+      health: sanitizeHermesHealthPayload(detail)
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      agent: { ...safeAgent, status: error?.statusCode === 401 || error?.statusCode === 403 ? 'auth-failed' : 'offline' },
+      status: error?.statusCode === 401 || error?.statusCode === 403 ? 'auth-failed' : 'offline',
+      route: agent.baseUrl,
+      checkedAt: nowIso(),
+      error: normalizeAgentError(error),
+      health: {}
+    };
+  }
+}
+
+function extractHermesReply(payload) {
+  if (!payload || typeof payload !== 'object') return '';
+  if (typeof payload.output_text === 'string') return payload.output_text;
+  if (typeof payload.response === 'string') return payload.response;
+  if (typeof payload.reply === 'string') return payload.reply;
+  const choice = Array.isArray(payload.choices) ? payload.choices[0] : null;
+  const content = choice?.message?.content || choice?.delta?.content || choice?.text;
+  if (Array.isArray(content)) {
+    return content.map((part) => typeof part === 'string' ? part : part?.text || '').filter(Boolean).join('\n');
+  }
+  return typeof content === 'string' ? content : '';
+}
+
+async function sendWolfAgentMessage(agent, message) {
+  if (!agent.baseUrl) {
+    const error = new Error('No Hermes API route is configured for this agent yet.');
+    error.statusCode = 409;
+    throw error;
+  }
+  const apiKey = process.env[agent.apiKeyEnv] || process.env.WOLF_AGENT_API_KEY || '';
+  if (!apiKey) {
+    const error = new Error(`Message token is not configured server-side for ${agent.name}. Set ${agent.apiKeyEnv} on AlphaHS.`);
+    error.statusCode = 409;
+    throw error;
+  }
+  const started = Date.now();
+  const model = process.env[agent.modelEnv] || WOLF_AGENT_DEFAULT_MODEL;
+  const payload = await fetchJsonWithTimeout(`${agent.baseUrl}/v1/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`
+    },
+    body: JSON.stringify({
+      model,
+      stream: false,
+      messages: [
+        { role: 'system', content: `You are ${agent.name}. Reply concisely to Anthony through the WOLF Admin command module. Do not expose secrets.` },
+        { role: 'user', content: message }
+      ]
+    })
+  }, WOLF_AGENT_MESSAGE_TIMEOUT_MS);
+  return {
+    payload,
+    reply: extractHermesReply(payload) || 'Target Hermes API returned no text reply.',
+    durationMs: Date.now() - started,
+    model
+  };
 }
 
 async function probeHttp(url, timeoutMs) {
@@ -2339,6 +2598,26 @@ function getTopRouteMetrics(windowMinutes) {
   `).all(since);
 }
 
+function getTopErrorRoutes(windowMinutes) {
+  const since = minutesAgoIso(windowMinutes);
+  return db.prepare(`
+    SELECT
+      method,
+      route_key,
+      SUM(request_count) AS request_count,
+      SUM(error_count) AS error_count,
+      SUM(slow_count) AS slow_count,
+      ROUND(SUM(total_duration_ms) / NULLIF(SUM(request_count), 0), 2) AS avg_duration_ms,
+      MAX(max_duration_ms) AS max_duration_ms
+    FROM request_metrics
+    WHERE bucket_minute >= ?
+      AND error_count > 0
+    GROUP BY method, route_key
+    ORDER BY error_count DESC, max_duration_ms DESC, request_count DESC
+    LIMIT 15
+  `).all(since);
+}
+
 function getRequestSummary(windowMinutes) {
   const since = minutesAgoIso(windowMinutes);
   return db.prepare(`
@@ -2488,10 +2767,24 @@ function getRecentEvents(limit = 50) {
     FROM performance_events
     ORDER BY timestamp DESC, id DESC
     LIMIT ?
-  `).all(limit).map((entry) => ({
+  `).all(limit).map(formatPerformanceEvent);
+}
+
+function getRecentErrorEvents(limit = 25) {
+  return db.prepare(`
+    SELECT id, timestamp, level, scope, message, details_json
+    FROM performance_events
+    WHERE level IN ('warn', 'error')
+    ORDER BY timestamp DESC, id DESC
+    LIMIT ?
+  `).all(limit).map(formatPerformanceEvent);
+}
+
+function formatPerformanceEvent(entry) {
+  return {
     ...entry,
     details: entry.details_json ? safeJsonParse(entry.details_json) : null
-  }));
+  };
 }
 
 function recordPerformanceEvent(level, scope, message, details = null) {
@@ -2568,7 +2861,17 @@ function parseProjectRegistry(rawJson) {
         kind: String(project.kind || 'project'),
         appUrl: String(project.appUrl || ''),
         healthUrl: String(project.healthUrl || ''),
-        notes: String(project.notes || '')
+        notes: String(project.notes || ''),
+        deepLinks: Array.isArray(project.deepLinks)
+          ? project.deepLinks
+              .map((link) => ({
+                label: String(link.label || ''),
+                url: String(link.url || ''),
+                kind: String(link.kind || 'link')
+              }))
+              .filter((link) => link.label && link.url)
+              .slice(0, 8)
+          : []
       }))
       .filter((project) => project.id && project.name && project.appUrl && project.healthUrl);
   } catch (error) {

@@ -64,7 +64,7 @@
       border-bottom: 1px solid var(--line-soft);
       background: transparent;
       color: var(--text);
-      cursor: pointer;
+      cursor: default;
       display: flex;
       align-items: center;
       gap: 12px;
@@ -138,7 +138,6 @@
       background: rgba(12, 16, 24, 0.76);
       backdrop-filter: blur(18px);
     }
-    .mobile-menu { display: none; }
     .page-heading { min-width: 190px; }
     .eyebrow { margin: 0 0 3px; color: var(--muted); font-size: 0.68rem; letter-spacing: 0.2em; text-transform: uppercase; font-weight: 800; }
     h1 { margin: 0; font-size: clamp(1.2rem, 3vw, 1.75rem); line-height: 1.05; letter-spacing: -0.045em; font-weight: 620; }
@@ -168,11 +167,12 @@
     .action-short { display: none; }
     .content { padding: 28px; }
     .hero {
-      display: grid;
+      display: none;
       grid-template-columns: minmax(0, 1.45fr) minmax(280px, 0.55fr);
       gap: 16px;
       margin-bottom: 16px;
     }
+    body.pulse-module .hero { display: grid; }
     .card {
       border: 1px solid var(--line);
       border-radius: 22px;
@@ -251,6 +251,25 @@
     .task-card-head { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
     .task-card strong { display: block; }
     .task-card p { margin: 7px 0 0; color: var(--muted); font-size: 0.82rem; line-height: 1.45; }
+    .agent-picker { border: 1px solid var(--line-soft); border-radius: 18px; background: rgba(255,255,255,0.025); margin: 14px 0; overflow: hidden; }
+    .agent-picker summary { cursor: pointer; list-style: none; padding: 14px 16px; display: grid; gap: 4px; }
+    .agent-picker summary::-webkit-details-marker { display: none; }
+    .agent-picker summary::after { content: 'Click to pick another agent'; color: var(--muted); font-size: 0.76rem; }
+    .agent-picker[open] summary { border-bottom: 1px solid var(--line-soft); background: rgba(113,112,255,0.08); }
+    .agent-picker-label { color: var(--muted); font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 900; }
+    .agent-picker-name { font-size: 1.05rem; font-weight: 900; }
+    .agent-picker-meta { color: var(--muted); font-size: 0.82rem; line-height: 1.4; }
+    .agent-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; padding: 12px; }
+    .agent-card { appearance: none; width: 100%; border: 1px solid var(--line-soft); border-radius: 16px; padding: 12px; background: rgba(0,0,0,0.12); color: var(--text); text-align: left; cursor: pointer; display: grid; gap: 6px; min-height: 98px; }
+    .agent-card:hover, .agent-card.active { border-color: rgba(113,112,255,0.45); background: rgba(113,112,255,0.10); }
+    .agent-card strong { display: block; font-size: 0.96rem; }
+    .agent-card span { color: var(--muted); font-size: 0.78rem; line-height: 1.35; }
+    .agent-feed { min-height: 220px; max-height: 420px; overflow: auto; border: 1px solid var(--line-soft); border-radius: 18px; padding: 14px; background: rgba(0,0,0,0.20); display: grid; gap: 10px; align-content: start; }
+    .agent-bubble { max-width: min(880px, 92%); border: 1px solid var(--line-soft); border-radius: 16px; padding: 11px 13px; background: rgba(255,255,255,0.035); color: var(--soft); line-height: 1.45; white-space: pre-wrap; }
+    .agent-bubble strong { display: block; color: var(--text); margin-bottom: 4px; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; }
+    .agent-bubble.out { justify-self: end; background: rgba(113,112,255,0.16); border-color: rgba(113,112,255,0.32); }
+    .agent-bubble.in { justify-self: start; }
+    .agent-bubble.system { justify-self: start; border-color: rgba(245,158,11,0.30); background: rgba(245,158,11,0.10); }
     @media (max-width: 1060px) {
       .hero { grid-template-columns: 1fr; }
       .span-8, .span-7, .span-6, .span-5, .span-4, .span-3 { grid-column: span 12; }
@@ -273,20 +292,11 @@
       .topbar {
         min-height: auto;
         display: grid;
-        grid-template-columns: 44px minmax(0, 1fr) auto;
+        grid-template-columns: minmax(0, 1fr) auto;
         align-items: center;
         gap: 8px;
         row-gap: 10px;
         padding: 12px;
-      }
-      .mobile-menu {
-        display: inline-flex;
-        width: 44px;
-        height: 44px;
-        justify-content: center;
-        align-items: center;
-        border-radius: 12px;
-        padding: 0;
       }
       .page-heading { margin: 0; }
       h1 { font-size: 1.1rem; }
@@ -343,13 +353,13 @@
   <div class="shell">
     <button class="overlay" id="overlay" type="button" aria-label="Close navigation"></button>
     <aside class="sidebar" aria-label="Admin module navigation">
-      <button class="brand-block" id="sidebar-toggle" type="button" aria-label="Toggle sidebar">
+      <div class="brand-block">
         <div class="mark">🐺</div>
         <div class="brand-copy">
           <div class="brand-title">WOLF Admin</div>
           <div class="brand-kicker">Owner control plane</div>
         </div>
-      </button>
+      </div>
       <div class="sidebar-scroll" id="module-nav">
         <div class="sidebar-section-title">WOLF modules</div>
         <button class="module-link" data-module="pulse" type="button"><span class="nav-icon">◎</span><span class="nav-text"><span class="nav-label">Pulse</span><span class="nav-meta">signals and health</span></span></button>
@@ -365,12 +375,11 @@
       </div>
       <div class="sidebar-footer">
         <button class="module-link" id="sign-out-button" type="button"><span class="nav-icon">⇥</span><span>Sign out</span></button>
-        <div class="footer-note"><span>v0.6.5 V1 finish</span></div>
+        <div class="footer-note"><span>v0.5.27.1903 agent dropdown enter-send</span></div>
       </div>
     </aside>
     <main class="main">
       <header class="topbar">
-        <button class="button mobile-menu" id="mobile-menu" type="button" aria-label="Open navigation">☰</button>
         <div class="page-heading">
           <p class="eyebrow" id="module-kicker">Portfolio</p>
           <h1 id="module-title">Command</h1>
@@ -405,13 +414,13 @@
           </aside>
         </div>
         <div class="grid" id="module-canvas"></div>
-        <p class="footer-note">Private surface. Server-side gated before this page is served. WOLF Admin v0.6.5 V1 finish.</p>
+        <p class="footer-note">Private surface. Server-side gated before this page is served. WOLF Admin v0.5.27.1903 agent dropdown enter-send.</p>
       </section>
     </main>
   </div>
   <script>
     const apiPrefix = window.location.pathname.startsWith('/admin') ? '/admin' : '';
-    const state = { module: 'command', page: 'overview', overview: null, omi: null, omiLoading: false, omiError: '', modulesLoaded: false, importBusy: '' };
+    const state = { module: 'command', page: 'overview', overview: null, errors: null, errorsLoading: false, errorsError: '', projects: [], projectsError: '', agents: [], agentsLoading: false, agentsError: '', selectedAgentId: 'mason', agentHealth: {}, agentHealthLoading: '', agentMessage: '', agentReply: null, agentThread: [], agentSending: false, omi: null, omiLoading: false, omiError: '', modulesLoaded: false, importBusy: '' };
     const mobileQuery = window.matchMedia('(max-width: 780px)');
     let modules = {
       pulse: {
@@ -505,6 +514,9 @@
     refreshSession();
     loadModules();
     loadOverview();
+    loadErrors();
+    loadProjects();
+    loadAgents();
     render();
 
     if (mobileQuery.matches) {
@@ -514,18 +526,29 @@
       document.body.classList.toggle('mobile-shell', event.matches);
       if (!event.matches) document.body.classList.remove('sidebar-open');
     });
-    document.getElementById('sidebar-toggle').addEventListener('click', () => {
-      if (mobileQuery.matches) document.body.classList.toggle('sidebar-open');
-      else document.body.classList.toggle('sidebar-collapsed');
+    const sidebar = document.querySelector('.sidebar');
+    const openSidebar = () => {
+      if (!mobileQuery.matches) document.body.classList.remove('sidebar-collapsed');
+    };
+    const collapseSidebar = () => {
+      if (!mobileQuery.matches) document.body.classList.add('sidebar-collapsed');
+    };
+    sidebar.addEventListener('mouseenter', openSidebar);
+    sidebar.addEventListener('mouseleave', collapseSidebar);
+    sidebar.addEventListener('focusin', openSidebar);
+    sidebar.addEventListener('focusout', (event) => {
+      if (!sidebar.contains(event.relatedTarget)) collapseSidebar();
     });
-    document.getElementById('mobile-menu').addEventListener('click', () => document.body.classList.add('sidebar-open'));
     document.getElementById('overlay').addEventListener('click', () => document.body.classList.remove('sidebar-open'));
     document.getElementById('sign-out-button').addEventListener('click', async () => {
       await fetch(`${apiPrefix}/api/logout`, { method: 'POST', credentials: 'same-origin' }).catch(() => null);
       window.location.assign('/admin');
     });
     document.querySelectorAll('[data-jump]').forEach((button) => {
-      button.addEventListener('click', () => setModule(button.dataset.jump));
+      button.addEventListener('click', () => {
+        setModule(button.dataset.jump);
+        if (button.dataset.jumpPage) setPage(button.dataset.jumpPage);
+      });
     });
     bindModuleLinks();
 
@@ -579,11 +602,13 @@
       state.page = normalizePages(modules[moduleName].pages)[0]?.id || 'overview';
       document.body.classList.remove('sidebar-open');
       if (moduleName === 'omi') loadOmiOverview();
+      if (moduleName === 'command' && state.page === 'agents' && !state.agents.length) loadAgents();
       render();
     }
 
     function setPage(pageName) {
       state.page = pageName;
+      if (state.module === 'command' && pageName === 'agents' && !state.agents.length) loadAgents();
       render();
     }
 
@@ -593,12 +618,14 @@
       moduleTitle.textContent = current.title;
       moduleKicker.textContent = current.kicker;
       document.body.classList.toggle('hermes-module', state.module === 'hermes');
+      document.body.classList.toggle('pulse-module', state.module === 'pulse');
       moduleLinks.forEach((link) => link.classList.toggle('active', link.dataset.module === state.module));
       const pages = normalizePages(current.pages);
       topTabs.innerHTML = pages.map((page) => `<button class="top-tab ${state.page === page.id ? 'active' : ''}" data-page="${page.id}" type="button">${page.label}</button>`).join('');
       topTabs.querySelectorAll('[data-page]').forEach((tab) => tab.addEventListener('click', () => setPage(tab.dataset.page)));
       canvas.innerHTML = renderCanvas(current);
       bindHermesCompose();
+      bindCommandAgentControls();
       bindOmiActions();
     }
 
@@ -649,17 +676,153 @@
     }
 
     function renderCommand() {
-      if (state.page === 'agents') return `<section class="card pad span-12"><h2>Agents</h2><p class="muted small">Mock/static roster for the owner shell. Live controls stay disabled until the control policy is approved.</p><div class="list">${commandAgents.map(([name, desc, status]) => row(name, desc, status)).join('')}</div></section>`;
+      if (state.page === 'agents') return renderCommandAgents();
       if (state.page === 'tasks') return `<section class="card pad span-12"><h2>Tasks</h2><p class="muted small">Simple Command board preview. Backend wiring comes after visual approval.</p><div class="list">${commandTasks.map(([title, sub, status]) => row(title, sub, status)).join('')}</div></section>`;
       if (state.page === 'approvals') return `<section class="card pad span-7"><h2>Approvals</h2><p class="muted small">Nothing on this page can execute a production action yet.</p><div class="list">${commandApprovals.map(([title, sub, status]) => row(title, sub, status)).join('')}</div></section><aside class="card pad span-5"><h2>Guardrail</h2><div class="list">${row('Production restarts', 'Require explicit Anthony approval.', 'guarded')}${row('Secrets', 'Never exposed to the browser.', 'private')}${row('Agent execution', 'Future phase after Team Hub routing is stable.', 'planned')}</div></aside>`;
       if (state.page === 'systems') return renderInfra();
       return `
         <section class="card pad span-7 module-canvas"><h2>Command overview</h2><p class="muted small">${modules.command.copy}</p><div class="metric-grid"><div class="metric"><span>Needs Anthony</span><strong>3</strong></div><div class="metric"><span>Running</span><strong>7</strong></div><div class="metric"><span>Blocked</span><strong>2</strong></div><div class="metric"><span>Systems</span><strong>4</strong></div></div></section>
         <aside class="card pad span-5"><h2>Priority lanes</h2><div class="list">${commandAgents.slice(0, 4).map(([name, desc, status]) => row(name, desc, status)).join('')}</div></aside>
-        <section class="card pad span-12"><h2>WOLF layout standard</h2><div class="list">${row('Left modules', 'Pulse, Den, POS, AMP, Command.', 'shell')}${row('Top pages', 'Overview, Agents, Tasks, Approvals, Systems inside Command.', 'pages')}${row('Production safety', 'Prototype is static until Anthony approves live wiring.', 'guarded')}</div></section>`;
+        <section class="card pad span-12"><h2>Owner project links</h2><p class="muted small">Safe deep links from the server-side project registry.</p><div class="list">${renderProjectLinks(state.projects)}</div>${state.projectsError ? `<p class="status amber">${esc(state.projectsError)}</p>` : ''}</section>`;
+    }
+
+
+    async function loadAgents() {
+      state.agentsLoading = true;
+      state.agentsError = '';
+      try {
+        const response = await fetch(`${apiPrefix}/api/admin/agents`, { credentials: 'same-origin' });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || payload.ok === false || !Array.isArray(payload.agents)) throw new Error(payload.error || 'Agent roster failed');
+        state.agents = payload.agents;
+        if (!state.agents.some((agent) => agent.id === state.selectedAgentId)) state.selectedAgentId = state.agents[0]?.id || 'mason';
+        render();
+        if (state.selectedAgentId && !state.agentHealth[state.selectedAgentId]) loadAgentHealth(state.selectedAgentId);
+      } catch (error) {
+        state.agentsError = error.message || 'Unable to load WOLF agent roster.';
+      } finally {
+        state.agentsLoading = false;
+        render();
+      }
+    }
+
+    async function loadAgentHealth(agentId) {
+      if (!agentId) return;
+      state.agentHealthLoading = agentId;
+      try {
+        const response = await fetch(`${apiPrefix}/api/admin/agents/${encodeURIComponent(agentId)}/health`, { credentials: 'same-origin' });
+        const payload = await response.json().catch(() => ({}));
+        state.agentHealth[agentId] = payload;
+        state.agents = state.agents.map((agent) => agent.id === agentId ? { ...agent, status: payload.status || agent.status } : agent);
+      } catch (error) {
+        state.agentHealth[agentId] = { ok: false, status: 'offline', error: error.message || 'Health check failed.' };
+      } finally {
+        state.agentHealthLoading = '';
+        render();
+      }
+    }
+
+    async function sendAgentMessage(agentId, message) {
+      const target = state.agents.find((agent) => agent.id === agentId);
+      const targetName = target?.name || agentId || 'Agent';
+      state.agentSending = true;
+      state.agentReply = { pending: true, ok: null, message: `Sending to ${targetName}...` };
+      state.agentThread = [
+        ...state.agentThread.filter((item) => !item.pending),
+        { role: 'user', name: 'Anthony', text: message },
+        { role: 'agent', name: targetName, text: `Sending to ${targetName}...`, pending: true }
+      ];
+      render();
+      try {
+        const response = await fetch(`${apiPrefix}/api/admin/agents/${encodeURIComponent(agentId)}/message`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message })
+        });
+        const payload = await response.json().catch(() => ({}));
+        state.agentReply = { ...payload, ok: response.ok && payload.ok !== false };
+        const replyText = state.agentReply.ok ? (state.agentReply.reply || 'No text reply returned.') : (state.agentReply.error || 'Message failed.');
+        state.agentThread = state.agentThread.map((item) => item.pending ? { role: state.agentReply.ok ? 'agent' : 'system', name: state.agentReply.ok ? targetName : 'System', text: replyText } : item);
+      } catch (error) {
+        state.agentReply = { ok: false, error: error.message || 'Unable to send message.' };
+        state.agentThread = state.agentThread.map((item) => item.pending ? { role: 'system', name: 'System', text: state.agentReply.error } : item);
+      } finally {
+        state.agentSending = false;
+        render();
+      }
+    }
+
+    function selectedCommandAgent() {
+      return state.agents.find((agent) => agent.id === state.selectedAgentId) || state.agents[0] || null;
+    }
+
+    function renderCommandAgents() {
+      const agents = state.agents.length ? state.agents : [
+        { id: 'malik', name: 'Malik', machine: 'AlphaBS', role: 'Docker Swarm worker', status: 'loading' },
+        { id: 'nia', name: 'Nia', machine: 'AlphaBS1', role: 'Swarm manager', status: 'loading' },
+        { id: 'avery', name: 'Avery', machine: 'TBD', role: 'HR/docs coordinator', status: 'loading' },
+        { id: 'stone', name: 'Stone', machine: 'AlphaHS', role: 'Public/live persona lane', status: 'loading' },
+        { id: 'kali', name: 'Kali', machine: 'TBD', role: 'Implementation lane', status: 'loading' },
+        { id: 'cassandra', name: 'Cassandra', machine: 'TBD', role: 'Executive operator', status: 'loading' },
+        { id: 'mason', name: 'Mason', machine: 'MSILaptop', role: 'Hardware/local-AI/server specialist', status: 'loading' }
+      ];
+      const selected = selectedCommandAgent() || agents.find((agent) => agent.id === state.selectedAgentId) || agents[0];
+      const health = selected ? (state.agentHealth[selected.id] || {}) : {};
+      const detail = health.health || {};
+      const routeLabel = selected?.endpointConfigured ? `${selected.host || 'host'}:${selected.port || 8642}` : 'route not configured';
+      const messageDisabled = !selected || !selected.endpointConfigured || !selected.messageConfigured || state.agentSending;
+      const thread = state.agentThread.length ? state.agentThread : [{ role: 'system', name: 'System', text: 'No messages yet. Type a command below and send it to the selected Hermes agent.' }];
+      const feedHtml = thread.map((item) => `<div class="agent-bubble ${item.role === 'user' ? 'out' : item.role === 'system' ? 'system' : 'in'}"><strong>${esc(item.name || (item.role === 'user' ? 'Anthony' : selected?.name || 'Agent'))}</strong><span>${esc(item.text || '')}</span></div>`).join('');
+      return `
+        <section class="card pad span-12"><form class="agent-compose" id="command-agent-compose"><h2>Message ${esc(selected?.name || 'agent')}</h2><p class="muted small">Target: ${esc(selected?.name || 'agent')} on ${esc(routeLabel)}. Commands go through AlphaHS server-side proxy. Press Enter to send; use Shift+Enter for a new line.</p>${state.agentsError ? `<p class="status amber">${esc(state.agentsError)}</p>` : ''}<details class="agent-picker" data-agent-picker><summary><span class="agent-picker-label">Target agent</span><span class="agent-picker-name">${esc(selected?.name || 'Agent')}</span><span class="agent-picker-meta">${esc(selected?.machine || 'Route TBD')} · ${esc(selected?.role || selected?.specialty || 'No role set')} · ${esc(selected?.status || 'unchecked')}</span></summary><div class="agent-grid">${agents.map((agent) => `<button class="agent-card ${agent.id === selected?.id ? 'active' : ''}" type="button" data-command-agent="${esc(agent.id)}"><strong>${esc(agent.name)}</strong><span>${esc(agent.machine || 'Route TBD')}</span><span>${esc(agent.role || agent.specialty || '')}</span><span class="status ${tone(agent.status || 'unchecked')}">${esc(agent.status || 'unchecked')}</span></button>`).join('')}</div></details><div class="agent-feed" aria-live="polite">${feedHtml}</div><textarea class="agent-textarea" id="command-agent-message" ${messageDisabled ? 'disabled' : ''} placeholder="Example: report your uptime, specs, current Hermes profile, and any blockers.">${esc(state.agentMessage || '')}</textarea><div class="hero-actions"><button class="button primary" type="submit" ${messageDisabled ? 'disabled' : ''}>${state.agentSending ? 'Sending...' : 'Send to Hermes agent'}</button><button class="button" type="button" data-agent-clear>Clear</button></div>${!selected?.endpointConfigured ? '<p class="status amber">Route is not configured for this agent yet.</p>' : ''}${selected?.endpointConfigured && !selected?.messageConfigured ? '<p class="status amber">Server-side API token is not configured for this agent yet.</p>' : ''}</form></section>
+        <section class="card pad span-12"><h2>${esc(selected?.name || 'Agent')} system</h2><p class="muted small">Route: ${esc(routeLabel)} ${state.agentHealthLoading === selected?.id ? '· checking...' : ''}</p><div class="list">${row('Machine', selected?.machine || 'Unknown', selected?.endpointConfigured ? 'configured' : 'missing')}${row('Hermes API', health.status || selected?.status || 'unchecked', health.status || 'unchecked')}${row('Profile', selected?.profile || 'unknown', 'profile')}${row('Gateway', detail.gatewayState || 'unknown', detail.gatewayState || 'unknown')}${row('Active agents', detail.activeAgents == null ? '--' : String(detail.activeAgents), 'live')}${row('Updated', detail.updatedAt || health.checkedAt || 'not checked', 'time')}${row('Uptime', humanDuration(detail.uptimeSeconds), 'uptime')}</div>${health.error ? `<p class="status amber">${esc(health.error)}</p>` : ''}<div class="hero-actions"><button class="button" type="button" data-agent-refresh="${esc(selected?.id || '')}">Refresh specs</button><span class="status ${selected?.messageConfigured ? 'green' : 'amber'}">${selected?.messageConfigured ? 'message token ready' : 'message token needed'}</span></div></section>`;
+    }
+
+    function bindCommandAgentControls() {
+      if (state.module !== 'command' || state.page !== 'agents') return;
+      document.querySelectorAll('[data-command-agent]').forEach((button) => button.addEventListener('click', () => {
+        state.selectedAgentId = button.dataset.commandAgent;
+        state.agentReply = null;
+        state.agentThread = [];
+        render();
+        loadAgentHealth(state.selectedAgentId);
+      }));
+      document.querySelectorAll('[data-agent-refresh]').forEach((button) => button.addEventListener('click', () => loadAgentHealth(button.dataset.agentRefresh)));
+      const clear = document.querySelector('[data-agent-clear]');
+      if (clear) clear.addEventListener('click', () => {
+        state.agentMessage = '';
+        const input = document.getElementById('command-agent-message');
+        if (input) input.value = '';
+      });
+      const form = document.getElementById('command-agent-compose');
+      const input = document.getElementById('command-agent-message');
+      if (input) {
+        input.addEventListener('input', () => { state.agentMessage = input.value; });
+        input.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' && !event.shiftKey) {
+            event.preventDefault();
+            form?.requestSubmit();
+          }
+        });
+      }
+      if (form) form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const message = (input?.value || '').trim();
+        if (!message || !state.selectedAgentId) {
+          state.agentReply = { ok: false, error: 'Type a message before sending.' };
+          state.agentThread = [{ role: 'system', name: 'System', text: 'Type a message before sending.' }];
+          render();
+          return;
+        }
+        state.agentMessage = message;
+        sendAgentMessage(state.selectedAgentId, message);
+      });
     }
 
     function renderPulse() {
+      if (state.page === 'alerts') return renderErrors();
+      if (state.page === 'activity') return renderActivity();
       const stats = state.overview?.stats || {};
       return `<section class="card pad span-7"><h2>Pulse: ${label(state.page)}</h2><p class="muted small">Live/admin signal surface for the top-level WOLF dashboard.</p><div class="metric-grid"><div class="metric"><span>CPU</span><strong>${percent(stats.cpu?.usage)}</strong></div><div class="metric"><span>Memory</span><strong>${percent(stats.memory?.usage)}</strong></div><div class="metric"><span>Disk</span><strong>${percent(stats.disk?.usage)}</strong></div><div class="metric"><span>Sessions</span><strong>${stats.app?.activeSessions ?? '--'}</strong></div></div></section><aside class="card pad span-5"><h2>Signals</h2><div class="list">${row('wolf.discount/admin', 'Private owner cockpit', 'online')}${row('Hermes', 'Agent control-plane tab', 'wired')}${row('Office', 'AlphaHS2 workspace proxy', 'wired')}</div></aside>`;
     }
@@ -687,6 +850,64 @@
         <aside class="card pad span-5"><h2>Task module contract</h2><div class="list">${row('Human task', 'Needs Anthony or staff approval.', 'approval')}${row('Agent task', 'Can be delegated to a scoped Hermes agent.', 'agent')}${row('System task', 'Can be executed by API/script after confirmation.', 'system')}</div></aside>`;
     }
 
+    async function loadErrors() {
+      state.errorsLoading = true;
+      state.errorsError = '';
+      try {
+        const response = await fetch(`${apiPrefix}/api/admin/errors?minutes=180&limit=25`, { credentials: 'same-origin' });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || payload.ok === false) throw new Error(payload.error || 'Error analytics failed');
+        state.errors = payload;
+      } catch (error) {
+        state.errorsError = error.message || 'Unable to load error analytics.';
+      } finally {
+        state.errorsLoading = false;
+        render();
+      }
+    }
+
+    async function loadProjects() {
+      try {
+        const response = await fetch(`${apiPrefix}/api/admin/projects`, { credentials: 'same-origin' });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || payload.ok === false || !Array.isArray(payload.projects)) throw new Error(payload.error || 'Project registry failed');
+        state.projects = payload.projects;
+        state.projectsError = '';
+      } catch (error) {
+        state.projectsError = error.message || 'Unable to load project links.';
+      } finally {
+        render();
+      }
+    }
+
+    function renderErrors() {
+      if (state.errorsLoading && !state.errors) return `<section class="card pad span-12"><h2>Top failing routes</h2><p class="muted small">Loading error analytics...</p></section>`;
+      const data = state.errors || {};
+      const routes = Array.isArray(data.topRoutes) ? data.topRoutes : [];
+      const events = Array.isArray(data.recentEvents) ? data.recentEvents : [];
+      const routeRows = routes.length ? routes.map((item) => row(item.route_key || item.route || 'unknown route', `${item.error_count ?? item.total_errors ?? 0} errors · ${item.request_count ?? item.total_requests ?? 0} requests`, Number(item.error_count || item.total_errors || 0) ? 'open' : 'empty')).join('') : row('No failing routes', `Window: ${data.windowMinutes || 180} minutes`, 'empty');
+      const eventRows = events.length ? events.map((item) => row(item.event_type || item.level || 'event', item.event_text || item.message || item.route_key || item.created_at || 'No detail', item.level || item.severity || 'review')).join('') : row('No recent warnings and errors', 'The admin event log is quiet in this window.', 'empty');
+      return `<section class="card pad span-6"><h2>Top failing routes</h2><p class="muted small">Error analytics from /api/admin/errors?minutes=${esc(data.windowMinutes || 180)}.</p><div class="list">${routeRows}</div>${state.errorsError ? `<p class="status amber">${esc(state.errorsError)}</p>` : ''}</section><section class="card pad span-6"><h2>Recent warnings and errors</h2><p class="muted small">Latest owner-visible system events.</p><div class="list">${eventRows}</div></section>`;
+    }
+
+    function renderActivity() {
+      const overviewEvents = Array.isArray(state.overview?.recentEvents) ? state.overview.recentEvents : [];
+      const errorEvents = Array.isArray(state.errors?.recentEvents) ? state.errors.recentEvents : [];
+      const events = [...overviewEvents, ...errorEvents].slice(0, 12);
+      const rows = events.length ? events.map((item) => row(item.event_type || item.type || item.level || 'event', item.event_text || item.message || item.created_at || 'No detail', item.level || item.severity || 'review')).join('') : row('No recent activity', 'Live event feed is quiet or still loading.', 'empty');
+      return `<section class="card pad span-12"><h2>Recent activity</h2><p class="muted small">Combined admin overview and warning/error events.</p><div class="list">${rows}</div></section>`;
+    }
+
+    function renderProjectLinks(projects) {
+      const rows = Array.isArray(projects) ? projects : [];
+      if (!rows.length) return row('Project links loading', 'Waiting for /api/admin/projects.', 'standby');
+      return rows.map((project) => {
+        const links = Array.isArray(project.deepLinks) ? project.deepLinks : [];
+        const linkHtml = links.length ? links.map((link) => linkRow(link.label || link.kind || 'Open', link.url, link.kind || 'link')).join('') : linkRow(project.name || project.id || 'Open project', project.appUrl, project.status || 'link');
+        return `<div class="row"><div><div class="row-title">${esc(project.name || project.id || 'Project')}</div><div class="row-sub">${esc(project.description || project.notes || project.appUrl || '')}</div><div class="list">${linkHtml}</div></div><span class="status ${tone(project.status || project.kind || 'link')}">${esc(project.status || project.kind || 'link')}</span></div>`;
+      }).join('');
+    }
+
     function renderAnalytics() {
       const requestCount = state.overview?.requestSummary?.totalRequests ?? state.overview?.requestSummary?.count ?? '--';
       const eventCount = state.overview?.recentEvents?.length ?? '--';
@@ -711,7 +932,7 @@
       if (state.page === 'relays') {
         return `<section class="card pad span-7"><h2>Relays</h2><p class="muted small">Where Telegram/API/Team Hub relay status will live inside this same Owner Ops shell.</p><div class="list">${row('Telegram personas', 'Mason, Avery, Harper, and Cassandra route through controlled gateways.', 'wired')}${row('Team Hub', 'Inbox/outbox persistence is the next backend step.', 'planned')}${row('Execution safety', 'No live restart/send action happens from this static prototype.', 'guarded')}</div></section><aside class="card pad span-5"><h2>Current mode</h2><div class="list">${row('Prototype UI', 'Chat form queues local draft tasks only.', 'active')}${row('No secrets', 'Browser never sees API keys or bot tokens.', 'private')}</div></aside>`;
       }
-      return `<section class="card pad span-12"><form class="agent-compose" id="hermes-compose"><div><p class="eyebrow">Assign work</p><h2>What do you need done?</h2></div><div class="agent-compose-row"><label><span class="muted small">Assign to</span><select class="agent-select" id="hermes-agent-select">${hermesAgents.map((agent) => `<option value="${agent.id}" ${agent.id === selected.id ? 'selected' : ''}>${agent.name} — ${agent.status}</option>`).join('')}</select></label><label><span class="muted small">Request</span><textarea class="agent-textarea" id="hermes-task-input" placeholder="Example: Mason, check why this gateway is quiet and report back."></textarea></label></div><div class="agent-specialty" id="hermes-agent-specialty"><strong>${selected.name} specialty:</strong> ${selected.specialty}</div><div class="hero-actions"><button class="button primary" type="submit">Queue task</button><button class="button" type="button" data-hermes-clear>Clear</button><span class="status blue">prototype: local draft</span></div><p class="muted small">This is the front door for “hey, I need this done.” Backend wiring will later send it into Team Hub/Hermes instead of only drafting it in this page.</p></form></section><section class="card pad span-7"><h2>Tasks Hermes is working</h2><div class="task-strip">${tasks.map(taskCard).join('')}</div></section><aside class="card pad span-5"><h2>Agent specialties</h2><div class="list">${hermesAgents.map((agent) => row(agent.name, agent.specialty, agent.status)).join('')}</div></aside>`;
+      return `<section class="card pad span-7"><h2>Hermes control surface</h2><p class="muted small">Live agent messaging now lives in Command → Agents so every command shows the exact target machine and server-side token state.</p><div class="hero-actions"><button class="button primary" type="button" data-jump="command" data-jump-page="agents">Open Command Agents</button></div><div class="list">${row('Live routing', 'Use Command → Agents for per-PC Hermes routes.', 'wired')}${row('Team Hub inbox', 'Persistent inbox/outbox wiring is still a backend phase.', 'planned')}${row('No fake queue', 'Removed the local-only draft task box.', 'clean')}</div></section><aside class="card pad span-5"><h2>Agent specialties</h2><div class="list">${hermesAgents.map((agent) => row(agent.name, agent.specialty, agent.status)).join('')}</div></aside><section class="card pad span-12"><h2>Tasks Hermes is working</h2><div class="task-strip">${tasks.map(taskCard).join('')}</div></section>`;
     }
 
     function renderOfficeSurface() {
@@ -827,7 +1048,7 @@
     function renderSettings() {
       return `
         <section class="card pad span-7"><h2>Settings: ${label(state.page)}</h2><p class="muted small">This page stays owner-only. Module registry and access policy can be formalized here before being reused across FD and future dashboards.</p><div class="list">${row('Access gate', 'Server-side gated for super-user access.', 'active')}${row('Module registry', 'Define modules once, mount them in any WOLF dashboard.', 'planned')}${row('Restart/deploy controls', 'Require explicit approval before production side effects.', 'guardrail')}</div></section>
-        <aside class="card pad span-5"><h2>Session</h2><div class="list">${rowHtml('Allowed account', '<code>anthony@furnituredistributors.net</code>', 'owner')}${row('Visibility', 'Private admin shell only after auth.', 'private')}${row('Version', 'WOLF Admin v0.6.5 V1 finish', 'version')}</div></aside>`;
+        <aside class="card pad span-5"><h2>Session</h2><div class="list">${rowHtml('Allowed account', '<code>anthony@furnituredistributors.net</code>', 'owner')}${row('Visibility', 'Private admin shell only after auth.', 'private')}${row('Version', 'WOLF Admin v0.5.27.1903 agent dropdown enter-send', 'version')}</div></aside>`;
     }
 
     function taskCard(task) {
@@ -858,6 +1079,18 @@
         return '#';
       }
     }
+
+    function humanDuration(seconds) {
+      const total = Number(seconds);
+      if (!Number.isFinite(total) || total <= 0) return '--';
+      const days = Math.floor(total / 86400);
+      const hours = Math.floor((total % 86400) / 3600);
+      const minutes = Math.floor((total % 3600) / 60);
+      if (days) return `${days}d ${hours}h`;
+      if (hours) return `${hours}h ${minutes}m`;
+      return `${minutes}m`;
+    }
+
     function label(value) { return String(value).replace(/-/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase()); }
     function tone(status) {
       if (['online', 'live', 'active', 'wired', 'core', 'owner', 'done', 'embedded', 'configured', 'ready', 'reviewed'].includes(status)) return 'green';
