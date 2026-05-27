@@ -1189,6 +1189,11 @@ Older Running Log entries through 2026-03-05 03:19 EST were moved to `/home/alph
 - Bumped WOLF Admin version to `0.5.27.1903` and updated `/home/alphahs/web/tests/admin-smoke.test.js`, `package.json`, and `package-lock.json`.
 - Verification completed: `node --check server.js`, `node --test tests/*.test.js` (13/13 passing), `pm2 restart wolf-admin --update-env`, local `/health` and `/admin/health` returned `0.5.27.1903`, `/admin/api/auth/session` returned `adminVersion: 0.5.27.1903`, and public `https://wolf.discount/admin/` served the new version marker with the old marker absent.
 
+### 2026-05-27 19:25 EDT - WOLF Admin Malik route auth triage
+- Investigated WOLF Admin Message Malik failure: admin UI/post path reached AlphaBS Hermes API, `/health` and `/v1/models` were healthy, but `/v1/chat/completions` failed with target OpenAI Codex OAuth refresh-token exhaustion.
+- Rotated the non-public WOLF Agent Malik API bearer key on AlphaHS `/home/alphahs/web/.env` and AlphaBS `/home/alphabs/.hermes/config.yaml`, then restarted AlphaBS `hermes-api-server.service` and AlphaHS PM2 `wolf-admin`.
+- Final verification after Anthony completed OAuth: removed stale AlphaBS Codex credential, updated AlphaBS Hermes from v0.13.0 to v0.14.0, set default model to `openai-codex` / `gpt-5.5`, kept API-server toolsets empty for simple chat relay, restarted `hermes-api-server.service`, and verified direct Malik `/v1/chat/completions` returned `MALIK_FIXED_OK`.
+
 ## End Guardrail
 
 Read the beginning of this file first before making changes.
