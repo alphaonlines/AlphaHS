@@ -23,7 +23,7 @@ test('admin landing inline script parses as JavaScript', () => {
 
 test('admin version is aligned across static surfaces', () => {
   const version = JSON.parse(read('package.json')).version;
-  assert.equal(version, '0.5.27.1903');
+  assert.equal(version, '0.5.27.1941');
   for (const file of ['index.html', 'admin-landing.html', 'hermes-admin.html']) {
     const text = read(file);
     assert.match(text, new RegExp(`v${version.replace(/\./g, '\\.')}|WOLF Admin v${version.replace(/\./g, '\\.')}`), `${file} should display current version`);
@@ -111,9 +111,11 @@ test('command agents tab renders live roster, specs, and message controls', () =
   assert.match(html, /data-agent-picker/);
   assert.match(html, /data-command-agent/);
   assert.match(html, /Target agent/);
+  assert.match(html, /Other available agents are shown below\. Click a card to switch target\./);
   assert.match(html, /Press Enter to send; use Shift\+Enter for a new line\./);
   assert.match(html, /event\.key === 'Enter' && !event\.shiftKey/);
   assert.match(html, /form\?\.requestSubmit\(\)/);
+  assert.match(html, /state\.agentMessage = '';\s+if \(input\) input\.value = '';\s+sendAgentMessage\(state\.selectedAgentId, message\);/);
   assert.match(html, /Send to Hermes agent/);
   assert.match(html, /message token needed/);
   assert.match(html, /Sending to \$\{targetName\}/);
