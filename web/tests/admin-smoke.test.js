@@ -23,7 +23,7 @@ test('admin landing inline script parses as JavaScript', () => {
 
 test('admin version is aligned across static surfaces', () => {
   const version = JSON.parse(read('package.json')).version;
-  assert.equal(version, '0.5.27.1941');
+  assert.equal(version, '0.5.27.1948');
   for (const file of ['index.html', 'admin-landing.html', 'hermes-admin.html']) {
     const text = read(file);
     assert.match(text, new RegExp(`v${version.replace(/\./g, '\\.')}|WOLF Admin v${version.replace(/\./g, '\\.')}`), `${file} should display current version`);
@@ -121,6 +121,12 @@ test('command agents tab renders live roster, specs, and message controls', () =
   assert.match(html, /Sending to \$\{targetName\}/);
   assert.match(html, /Type a message before sending\./);
   assert.match(html, /agentThread/);
+  assert.match(html, /AGENT_THREAD_STORAGE_KEY/);
+  assert.match(html, /wolfAdmin\.command\.agentThreads\.v1/);
+  assert.match(html, /loadPersistedAgentThread\(persistedSelectedAgentId\)/);
+  assert.match(html, /persistAgentThread\(agentId\)/);
+  assert.match(html, /state\.agentThread = loadPersistedAgentThread\(state\.selectedAgentId\);/);
+  assert.doesNotMatch(html, /state\.agentThread = \[\];/);
   assert.match(html, /agent-feed/);
   assert.match(html, /agent-bubble/);
   assert.doesNotMatch(html, /Latest agent response/);

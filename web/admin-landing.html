@@ -373,7 +373,7 @@
       </div>
       <div class="sidebar-footer">
         <button class="module-link" id="sign-out-button" type="button"><span class="nav-icon">⇥</span><span>Sign out</span></button>
-        <div class="footer-note"><span>v0.5.27.1941 agent dropdown enter-send</span></div>
+        <div class="footer-note"><span>v0.5.27.1948 agent dropdown enter-send</span></div>
       </div>
     </aside>
     <main class="main">
@@ -412,13 +412,16 @@
           </aside>
         </div>
         <div class="grid" id="module-canvas"></div>
-        <p class="footer-note">Private surface. Server-side gated before this page is served. WOLF Admin v0.5.27.1941 agent dropdown enter-send.</p>
+        <p class="footer-note">Private surface. Server-side gated before this page is served. WOLF Admin v0.5.27.1948 agent dropdown enter-send.</p>
       </section>
     </main>
   </div>
   <script>
     const apiPrefix = window.location.pathname.startsWith('/admin') ? '/admin' : '';
-    const state = { module: 'command', page: 'overview', overview: null, errors: null, errorsLoading: false, errorsError: '', projects: [], projectsError: '', agents: [], agentsLoading: false, agentsError: '', selectedAgentId: 'mason', agentHealth: {}, agentHealthLoading: '', agentMessage: '', agentReply: null, agentThread: [], agentSending: false, omi: null, omiLoading: false, omiError: '', modulesLoaded: false, importBusy: '' };
+    const AGENT_THREAD_STORAGE_KEY = 'wolfAdmin.command.agentThreads.v1';
+    const AGENT_SELECTED_STORAGE_KEY = 'wolfAdmin.command.selectedAgent.v1';
+    const persistedSelectedAgentId = loadPersistedSelectedAgent();
+    const state = { module: 'command', page: 'overview', overview: null, errors: null, errorsLoading: false, errorsError: '', projects: [], projectsError: '', agents: [], agentsLoading: false, agentsError: '', selectedAgentId: persistedSelectedAgentId, agentHealth: {}, agentHealthLoading: '', agentMessage: '', agentReply: null, agentThread: loadPersistedAgentThread(persistedSelectedAgentId), agentSending: false, omi: null, omiLoading: false, omiError: '', modulesLoaded: false, importBusy: '' };
     const mobileQuery = window.matchMedia('(max-width: 780px)');
     let modules = {
       pulse: {
@@ -550,6 +553,47 @@
     });
     bindModuleLinks();
 
+    function readJsonStorage(key, fallback) {
+      try {
+        const raw = window.localStorage?.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (_error) {
+        return fallback;
+      }
+    }
+
+    function writeJsonStorage(key, value) {
+      try { window.localStorage?.setItem(key, JSON.stringify(value)); } catch (_error) {}
+    }
+
+    function normalizeAgentThread(thread) {
+      if (!Array.isArray(thread)) return [];
+      return thread
+        .filter((item) => item && !item.pending && ['user', 'agent', 'system'].includes(item.role) && typeof item.text === 'string')
+        .slice(-60)
+        .map((item) => ({ role: item.role, name: String(item.name || ''), text: String(item.text || '') }));
+    }
+
+    function loadPersistedSelectedAgent() {
+      const agentId = readJsonStorage(AGENT_SELECTED_STORAGE_KEY, 'mason');
+      return typeof agentId === 'string' && agentId.trim() ? agentId : 'mason';
+    }
+
+    function persistSelectedAgent(agentId) {
+      if (agentId) writeJsonStorage(AGENT_SELECTED_STORAGE_KEY, agentId);
+    }
+
+    function loadPersistedAgentThread(agentId) {
+      const threads = readJsonStorage(AGENT_THREAD_STORAGE_KEY, {});
+      return normalizeAgentThread(threads?.[agentId]);
+    }
+
+    function persistAgentThread(agentId) {
+      if (!agentId) return;
+      const threads = readJsonStorage(AGENT_THREAD_STORAGE_KEY, {});
+      threads[agentId] = normalizeAgentThread(state.agentThread);
+      writeJsonStorage(AGENT_THREAD_STORAGE_KEY, threads);
+    }
 
     async function loadModules() {
       try {
@@ -693,7 +737,11 @@
         const payload = await response.json().catch(() => ({}));
         if (!response.ok || payload.ok === false || !Array.isArray(payload.agents)) throw new Error(payload.error || 'Agent roster failed');
         state.agents = payload.agents;
-        if (!state.agents.some((agent) => agent.id === state.selectedAgentId)) state.selectedAgentId = state.agents[0]?.id || 'mason';
+        if (!state.agents.some((agent) => agent.id === state.selectedAgentId)) {
+          state.selectedAgentId = state.agents[0]?.id || 'mason';
+          persistSelectedAgent(state.selectedAgentId);
+          state.agentThread = loadPersistedAgentThread(state.selectedAgentId);
+        }
         render();
         if (state.selectedAgentId && !state.agentHealth[state.selectedAgentId]) loadAgentHealth(state.selectedAgentId);
       } catch (error) {
@@ -730,6 +778,7 @@
         { role: 'user', name: 'Anthony', text: message },
         { role: 'agent', name: targetName, text: `Sending to ${targetName}...`, pending: true }
       ];
+      persistAgentThread(agentId);
       render();
       try {
         const response = await fetch(`${apiPrefix}/api/admin/agents/${encodeURIComponent(agentId)}/message`, {
@@ -742,9 +791,11 @@
         state.agentReply = { ...payload, ok: response.ok && payload.ok !== false };
         const replyText = state.agentReply.ok ? (state.agentReply.reply || 'No text reply returned.') : (state.agentReply.error || 'Message failed.');
         state.agentThread = state.agentThread.map((item) => item.pending ? { role: state.agentReply.ok ? 'agent' : 'system', name: state.agentReply.ok ? targetName : 'System', text: replyText } : item);
+        persistAgentThread(agentId);
       } catch (error) {
         state.agentReply = { ok: false, error: error.message || 'Unable to send message.' };
         state.agentThread = state.agentThread.map((item) => item.pending ? { role: 'system', name: 'System', text: state.agentReply.error } : item);
+        persistAgentThread(agentId);
       } finally {
         state.agentSending = false;
         render();
@@ -780,9 +831,11 @@
     function bindCommandAgentControls() {
       if (state.module !== 'command' || state.page !== 'agents') return;
       document.querySelectorAll('[data-command-agent]').forEach((button) => button.addEventListener('click', () => {
+        persistAgentThread(state.selectedAgentId);
         state.selectedAgentId = button.dataset.commandAgent;
+        persistSelectedAgent(state.selectedAgentId);
         state.agentReply = null;
-        state.agentThread = [];
+        state.agentThread = loadPersistedAgentThread(state.selectedAgentId);
         render();
         loadAgentHealth(state.selectedAgentId);
       }));
@@ -1047,7 +1100,7 @@
     function renderSettings() {
       return `
         <section class="card pad span-7"><h2>Settings: ${label(state.page)}</h2><p class="muted small">This page stays owner-only. Module registry and access policy can be formalized here before being reused across FD and future dashboards.</p><div class="list">${row('Access gate', 'Server-side gated for super-user access.', 'active')}${row('Module registry', 'Define modules once, mount them in any WOLF dashboard.', 'planned')}${row('Restart/deploy controls', 'Require explicit approval before production side effects.', 'guardrail')}</div></section>
-        <aside class="card pad span-5"><h2>Session</h2><div class="list">${rowHtml('Allowed account', '<code>anthony@furnituredistributors.net</code>', 'owner')}${row('Visibility', 'Private admin shell only after auth.', 'private')}${row('Version', 'WOLF Admin v0.5.27.1941 agent dropdown enter-send', 'version')}</div></aside>`;
+        <aside class="card pad span-5"><h2>Session</h2><div class="list">${rowHtml('Allowed account', '<code>anthony@furnituredistributors.net</code>', 'owner')}${row('Visibility', 'Private admin shell only after auth.', 'private')}${row('Version', 'WOLF Admin v0.5.27.1948 agent dropdown enter-send', 'version')}</div></aside>`;
     }
 
     function taskCard(task) {
