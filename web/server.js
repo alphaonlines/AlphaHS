@@ -112,6 +112,96 @@ const DEFAULT_PROJECTS = [
   }
 ];
 
+const USER_WORKSPACE_ROOT = process.env.USER_WORKSPACE_ROOT || path.join(__dirname, 'data', 'user-workspaces', 'anthony');
+const USER_WORKSPACE_FOLDERS = [
+  { id: 'chats', label: 'Chats', kind: 'chat', description: 'Saved agent conversations and chat exports.' },
+  { id: 'projects', label: 'Projects', kind: 'project', description: 'Project notes, specs, and working folders.' },
+  { id: 'img', label: 'Images', kind: 'img', description: 'Generated images, screenshots, and visual references.' },
+  { id: 'doc', label: 'Documents', kind: 'doc', description: 'Docs, PDFs, markdown, text, and office files.' },
+  { id: 'database', label: 'Database', kind: 'database', description: 'SQLite, CSV, JSONL, and table exports.' },
+  { id: 'audio', label: 'Audio', kind: 'audio', description: 'Voice notes, recordings, and audio output.' },
+  { id: 'video', label: 'Video', kind: 'video', description: 'Clips, renders, and screen recordings.' },
+  { id: 'code', label: 'Code', kind: 'code', description: 'Scripts, snippets, and generated source files.' },
+  { id: 'other', label: 'Other', kind: 'other', description: 'Anything that does not fit the main bins yet.' }
+];
+const WORKSPACE_KIND_EXTENSIONS = {
+  img: ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp', '.ico', '.tif', '.tiff'],
+  doc: ['.md', '.txt', '.pdf', '.doc', '.docx', '.rtf', '.odt', '.ppt', '.pptx', '.xls', '.xlsx'],
+  database: ['.db', '.sqlite', '.sqlite3', '.csv', '.tsv', '.json', '.jsonl', '.ndjson', '.parquet'],
+  audio: ['.mp3', '.wav', '.m4a', '.aac', '.flac', '.ogg', '.opus'],
+  video: ['.mp4', '.mov', '.mkv', '.webm', '.avi'],
+  code: ['.js', '.jsx', '.ts', '.tsx', '.py', '.sh', '.css', '.html', '.json', '.yaml', '.yml', '.toml'],
+  chat: ['.md', '.txt', '.json', '.jsonl'],
+  project: ['.md', '.txt', '.json', '.yaml', '.yml'],
+  other: []
+};
+
+function ensureUserWorkspace() {
+  fs.mkdirSync(USER_WORKSPACE_ROOT, { recursive: true });
+  for (const folder of USER_WORKSPACE_FOLDERS) {
+    fs.mkdirSync(path.join(USER_WORKSPACE_ROOT, folder.id), { recursive: true });
+  }
+}
+
+function classifyWorkspaceFile(relativePath) {
+  const normalized = String(relativePath || '').replace(/\\/g, '/');
+  const topFolder = normalized.split('/')[0];
+  const folder = USER_WORKSPACE_FOLDERS.find((item) => item.id === topFolder);
+  if (folder) return folder.kind;
+  const ext = path.extname(normalized).toLowerCase();
+  for (const [kind, extensions] of Object.entries(WORKSPACE_KIND_EXTENSIONS)) {
+    if (extensions.includes(ext)) return kind;
+  }
+  return 'other';
+}
+
+function listUserWorkspace({ query = '', kind = 'all' } = {}) {
+  ensureUserWorkspace();
+  const q = String(query || '').trim().toLowerCase();
+  const selectedKind = String(kind || 'all').toLowerCase();
+  const allFiles = [];
+  const counts = Object.fromEntries(USER_WORKSPACE_FOLDERS.map((folder) => [folder.kind, 0]));
+
+  function walk(currentDir, depth = 0) {
+    if (depth > 5 || allFiles.length >= 1000) return;
+    const entries = fs.readdirSync(currentDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue;
+      const fullPath = path.join(currentDir, entry.name);
+      const relativePath = path.relative(USER_WORKSPACE_ROOT, fullPath).replace(/\\/g, '/');
+      if (entry.isDirectory()) {
+        walk(fullPath, depth + 1);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      const stats = fs.statSync(fullPath);
+      const fileKind = classifyWorkspaceFile(relativePath);
+      counts[fileKind] = (counts[fileKind] || 0) + 1;
+      allFiles.push({
+        name: entry.name,
+        relativePath,
+        folder: relativePath.split('/')[0] || '',
+        kind: fileKind,
+        sizeBytes: stats.size,
+        modifiedAt: stats.mtime.toISOString()
+      });
+    }
+  }
+
+  walk(USER_WORKSPACE_ROOT);
+  const filtered = allFiles
+    .filter((file) => selectedKind === 'all' || file.kind === selectedKind || file.folder === selectedKind)
+    .filter((file) => !q || file.name.toLowerCase().includes(q) || file.relativePath.toLowerCase().includes(q) || file.kind.toLowerCase().includes(q))
+    .sort((a, b) => new Date(b.modifiedAt) - new Date(a.modifiedAt))
+    .slice(0, 200);
+
+  const folders = USER_WORKSPACE_FOLDERS.map((folder) => ({
+    ...folder,
+    relativePath: folder.id,
+    count: counts[folder.kind] || 0
+  }));
+  return { root: USER_WORKSPACE_ROOT, folders, files: filtered, totalFiles: allFiles.length, query: q, kind: selectedKind };
+}
 
 const WOLF_AGENT_TIMEOUT_MS = Math.min(Math.max(Number(process.env.WOLF_AGENT_TIMEOUT_MS || 5000), 1000), 30000);
 const WOLF_AGENT_MESSAGE_TIMEOUT_MS = Math.min(Math.max(Number(process.env.WOLF_AGENT_MESSAGE_TIMEOUT_MS || 60000), 5000), 180000);
@@ -136,7 +226,7 @@ const WOLF_MODULE_REGISTRY = [
   { id: 'den', label: 'Den', icon: 'D', section: 'WOLF modules', meta: 'business rollup', kicker: 'Businesses', title: 'Den', pages: ['rollup', 'clients', 'playbooks', 'recorder'], enabled: true, audience: 'owner', requiredCapabilities: ['den.recorder.link'], portable: true, copy: 'Business and client rollups using the same Den language as future dashboards.' },
   { id: 'pos', label: 'POS', icon: '$', section: 'WOLF modules', meta: 'commerce tools', kicker: 'Commerce', title: 'POS', pages: ['smart-calc', 'orders', 'ops'], enabled: true, audience: 'owner', requiredCapabilities: ['pos.links'], portable: true, copy: 'Commerce tools, Smart Calc links, and operational sales surfaces.' },
   { id: 'amp', label: 'AMP', icon: 'A', section: 'WOLF modules', meta: 'marketing engine', kicker: 'Growth', title: 'AMP', pages: ['campaigns', 'content', 'analytics'], enabled: true, audience: 'owner', requiredCapabilities: ['amp.planning'], portable: true, copy: 'Marketing, content, and promotion modules across brands.' },
-  { id: 'command', label: 'Command', icon: 'C', section: 'WOLF modules', meta: 'agents and approvals', kicker: 'Owner Ops', title: 'Command', pages: ['overview', 'agents', 'tasks', 'approvals', 'systems'], enabled: true, audience: 'owner', requiredCapabilities: ['owner.approvals', 'system.health'], portable: false, copy: 'Owner-only control surface for agents, work queues, approvals, and system posture.' },
+  { id: 'command', label: 'Command', icon: 'C', section: 'WOLF modules', meta: 'agents and approvals', kicker: 'Owner Ops', title: 'Command', pages: ['overview', 'agents', 'workspace', 'tasks', 'approvals', 'systems'], enabled: true, audience: 'owner', requiredCapabilities: ['owner.approvals', 'system.health'], portable: false, copy: 'Owner-only control surface for agents, work queues, approvals, files, and system posture.' },
   { id: 'hermes', label: 'Hermes', icon: 'H', section: 'Agent surfaces', meta: 'agents and relays', kicker: 'Agent Surface', title: 'Hermes', pages: ['overview', 'inbox', 'relays'], enabled: true, audience: 'owner', requiredCapabilities: ['agents.hermes'], portable: true, copy: 'In-dashboard agent operations summary. The legacy Hermes page stays separate until this shell absorbs its controls.' },
   { id: 'omi', label: 'Omi', icon: 'O', section: 'Agent surfaces', meta: 'desktop memory', kicker: 'Second Brain', title: 'Omi', pages: ['overview', 'timeline', 'conversations', 'memories', 'actions', 'capture', 'settings'], enabled: true, audience: 'owner', requiredCapabilities: ['omi.self_host', 'omi.capture', 'omi.import'], portable: true, copy: 'Local-first second-brain module for screen/audio capture, memories, summaries, and approved imports.' },
   { id: 'office', label: 'Office', icon: 'R', section: 'Agent surfaces', meta: '3D workspace', kicker: 'Workspace', title: 'Office', pages: ['overview', 'rooms', 'presence'], enabled: true, audience: 'owner', requiredCapabilities: ['office.proxy'], portable: true, copy: 'In-dashboard workspace summary so Office stays inside Owner Ops instead of jumping to another style.' },
@@ -1461,6 +1551,16 @@ app.get('/api/admin/projects', requireSuperUser, async (_req, res) => {
   } catch (error) {
     console.error('Error fetching project health:', error);
     res.status(500).json({ error: 'Failed to fetch project health.' });
+  }
+});
+
+app.get('/api/admin/workspace', requireSuperUser, (req, res) => {
+  try {
+    const workspace = listUserWorkspace({ query: req.query?.q, kind: req.query?.kind });
+    res.json({ ok: true, workspace });
+  } catch (error) {
+    console.error('Error reading user workspace:', error);
+    res.status(500).json({ ok: false, error: 'Failed to read user workspace.' });
   }
 });
 

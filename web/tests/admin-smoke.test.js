@@ -23,7 +23,7 @@ test('admin landing inline script parses as JavaScript', () => {
 
 test('admin version is aligned across static surfaces', () => {
   const version = JSON.parse(read('package.json')).version;
-  assert.equal(version, '0.5.27.1948');
+  assert.equal(version, '0.5.27.2001');
   for (const file of ['index.html', 'admin-landing.html', 'hermes-admin.html']) {
     const text = read(file);
     assert.match(text, new RegExp(`v${version.replace(/\./g, '\\.')}|WOLF Admin v${version.replace(/\./g, '\\.')}`), `${file} should display current version`);
@@ -86,6 +86,15 @@ test('project registry includes safe owner deep links and dashboard renders them
 });
 
 
+test('server exposes protected user workspace search endpoint', () => {
+  const server = read('server.js');
+  assert.match(server, /const USER_WORKSPACE_ROOT/);
+  assert.match(server, /data', 'user-workspaces', 'anthony'/);
+  assert.match(server, /const USER_WORKSPACE_FOLDERS = \[/);
+  assert.match(server, /function listUserWorkspace\(/);
+  assert.match(server, /app\.get\('\/api\/admin\/workspace', requireSuperUser/);
+});
+
 test('server exposes protected WOLF agent router endpoints', () => {
   const server = read('server.js');
   assert.match(server, /const WOLF_AGENT_ROSTER = \[/);
@@ -99,6 +108,19 @@ test('server exposes protected WOLF agent router endpoints', () => {
   assert.match(server, /function sendWolfAgentMessage\(agent, message\)/);
   assert.match(server, /WOLF_AGENT_MESSAGE_TIMEOUT_MS/);
   assert.match(server, /WOLF_AGENT_\$\{agent\.id\.toUpperCase\(\)\}_API_KEY/);
+});
+
+test('command workspace tab renders folders and file search controls', () => {
+  const html = read('admin-landing.html');
+  assert.match(html, /pages: \['overview', 'agents', 'workspace', 'tasks', 'approvals', 'systems'\]/);
+  assert.match(html, /renderWorkspace\(\)/);
+  assert.match(html, /loadWorkspace\(\)/);
+  assert.match(html, /api\/admin\/workspace/);
+  assert.match(html, /workspace-search-form/);
+  assert.match(html, /data-workspace-kind/);
+  assert.match(html, /User Workspace/);
+  assert.match(html, /Switch between chats\/projects and search files created by image, document, database, code, media, or other buckets/);
+  assert.match(html, /data\/user-workspaces\/anthony/);
 });
 
 test('command agents tab renders live roster, specs, and message controls', () => {

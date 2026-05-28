@@ -373,7 +373,7 @@
       </div>
       <div class="sidebar-footer">
         <button class="module-link" id="sign-out-button" type="button"><span class="nav-icon">⇥</span><span>Sign out</span></button>
-        <div class="footer-note"><span>v0.5.27.1948 agent dropdown enter-send</span></div>
+        <div class="footer-note"><span>v0.5.27.2001 agent dropdown enter-send</span></div>
       </div>
     </aside>
     <main class="main">
@@ -412,7 +412,7 @@
           </aside>
         </div>
         <div class="grid" id="module-canvas"></div>
-        <p class="footer-note">Private surface. Server-side gated before this page is served. WOLF Admin v0.5.27.1948 agent dropdown enter-send.</p>
+        <p class="footer-note">Private surface. Server-side gated before this page is served. WOLF Admin v0.5.27.2001 agent dropdown enter-send.</p>
       </section>
     </main>
   </div>
@@ -421,7 +421,7 @@
     const AGENT_THREAD_STORAGE_KEY = 'wolfAdmin.command.agentThreads.v1';
     const AGENT_SELECTED_STORAGE_KEY = 'wolfAdmin.command.selectedAgent.v1';
     const persistedSelectedAgentId = loadPersistedSelectedAgent();
-    const state = { module: 'command', page: 'overview', overview: null, errors: null, errorsLoading: false, errorsError: '', projects: [], projectsError: '', agents: [], agentsLoading: false, agentsError: '', selectedAgentId: persistedSelectedAgentId, agentHealth: {}, agentHealthLoading: '', agentMessage: '', agentReply: null, agentThread: loadPersistedAgentThread(persistedSelectedAgentId), agentSending: false, omi: null, omiLoading: false, omiError: '', modulesLoaded: false, importBusy: '' };
+    const state = { module: 'command', page: 'overview', overview: null, errors: null, errorsLoading: false, errorsError: '', projects: [], projectsError: '', workspace: null, workspaceLoading: false, workspaceError: '', workspaceQuery: '', workspaceKind: 'all', agents: [], agentsLoading: false, agentsError: '', selectedAgentId: persistedSelectedAgentId, agentHealth: {}, agentHealthLoading: '', agentMessage: '', agentReply: null, agentThread: loadPersistedAgentThread(persistedSelectedAgentId), agentSending: false, omi: null, omiLoading: false, omiError: '', modulesLoaded: false, importBusy: '' };
     const mobileQuery = window.matchMedia('(max-width: 780px)');
     let modules = {
       pulse: {
@@ -441,8 +441,8 @@
         copy: 'Marketing, content, and promotion modules across brands.'
       },
       command: {
-        kicker: 'Owner Ops', title: 'Command', pages: ['overview', 'agents', 'tasks', 'approvals', 'systems'],
-        copy: 'Owner-only control surface for agents, work queues, approvals, and system posture.'
+        kicker: 'Owner Ops', title: 'Command', pages: ['overview', 'agents', 'workspace', 'tasks', 'approvals', 'systems'],
+        copy: 'Owner-only control surface for agents, work queues, approvals, files, and system posture.'
       },
       hermes: {
         kicker: 'Agent Surface', title: 'Hermes', pages: ['overview', 'inbox', 'relays'],
@@ -645,12 +645,14 @@
       document.body.classList.remove('sidebar-open');
       if (moduleName === 'omi') loadOmiOverview();
       if (moduleName === 'command' && state.page === 'agents' && !state.agents.length) loadAgents();
+      if (moduleName === 'command' && state.page === 'workspace' && !state.workspace) loadWorkspace();
       render();
     }
 
     function setPage(pageName) {
       state.page = pageName;
       if (state.module === 'command' && pageName === 'agents' && !state.agents.length) loadAgents();
+      if (state.module === 'command' && pageName === 'workspace' && !state.workspace) loadWorkspace();
       render();
     }
 
@@ -669,6 +671,7 @@
       bindHermesCompose();
       bindCommandAgentControls();
       bindOmiActions();
+      bindWorkspaceControls();
     }
 
 
@@ -719,6 +722,7 @@
 
     function renderCommand() {
       if (state.page === 'agents') return renderCommandAgents();
+      if (state.page === 'workspace') return renderWorkspace();
       if (state.page === 'tasks') return `<section class="card pad span-12"><h2>Tasks</h2><p class="muted small">Simple Command board preview. Backend wiring comes after visual approval.</p><div class="list">${commandTasks.map(([title, sub, status]) => row(title, sub, status)).join('')}</div></section>`;
       if (state.page === 'approvals') return `<section class="card pad span-7"><h2>Approvals</h2><p class="muted small">Nothing on this page can execute a production action yet.</p><div class="list">${commandApprovals.map(([title, sub, status]) => row(title, sub, status)).join('')}</div></section><aside class="card pad span-5"><h2>Guardrail</h2><div class="list">${row('Production restarts', 'Require explicit Anthony approval.', 'guarded')}${row('Secrets', 'Never exposed to the browser.', 'private')}${row('Agent execution', 'Future phase after Team Hub routing is stable.', 'planned')}</div></aside>`;
       if (state.page === 'systems') return renderInfra();
@@ -932,6 +936,61 @@
       }
     }
 
+    async function loadWorkspace() {
+      state.workspaceLoading = true;
+      state.workspaceError = '';
+      try {
+        const params = new URLSearchParams();
+        if (state.workspaceQuery) params.set('q', state.workspaceQuery);
+        if (state.workspaceKind && state.workspaceKind !== 'all') params.set('kind', state.workspaceKind);
+        const response = await fetch(`${apiPrefix}/api/admin/workspace?${params.toString()}`, { credentials: 'same-origin' });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || payload.ok === false || !payload.workspace) throw new Error(payload.error || 'Workspace search failed');
+        state.workspace = payload.workspace;
+      } catch (error) {
+        state.workspaceError = error.message || 'Unable to load user workspace.';
+      } finally {
+        state.workspaceLoading = false;
+        render();
+      }
+    }
+
+    function bindWorkspaceControls() {
+      if (state.module !== 'command' || state.page !== 'workspace') return;
+      document.querySelectorAll('[data-workspace-kind]').forEach((button) => button.addEventListener('click', () => {
+        state.workspaceKind = button.dataset.workspaceKind || 'all';
+        loadWorkspace();
+      }));
+      const form = document.getElementById('workspace-search-form');
+      if (form) form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const input = document.getElementById('workspace-search-input');
+        const select = document.getElementById('workspace-kind-select');
+        state.workspaceQuery = (input?.value || '').trim();
+        state.workspaceKind = select?.value || state.workspaceKind || 'all';
+        loadWorkspace();
+      });
+    }
+
+    function formatBytes(value) {
+      const bytes = Number(value || 0);
+      if (bytes >= 1073741824) return `${(bytes / 1073741824).toFixed(1)} GB`;
+      if (bytes >= 1048576) return `${(bytes / 1048576).toFixed(1)} MB`;
+      if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${bytes} B`;
+    }
+
+    function renderWorkspace() {
+      const workspace = state.workspace || {};
+      const folders = Array.isArray(workspace.folders) ? workspace.folders : [];
+      const files = Array.isArray(workspace.files) ? workspace.files : [];
+      const kind = state.workspaceKind || workspace.kind || 'all';
+      const query = state.workspaceQuery || workspace.query || '';
+      const folderCards = folders.length ? folders.map((folder) => `<button class="agent-card ${folder.kind === kind || folder.id === kind ? 'active' : ''}" type="button" data-workspace-kind="${esc(folder.kind)}"><strong>${esc(folder.label)}</strong><span>${esc(folder.description || '')}</span><span>${esc(folder.relativePath || folder.id)} · ${Number(folder.count || 0)} files</span><span class="status ${tone(folder.kind)}">${esc(folder.kind)}</span></button>`).join('') : '<p class="muted small">Workspace folders are being created.</p>';
+      const fileRows = files.length ? files.map((file) => `<div class="row"><div><div class="row-title">${esc(file.name)}</div><div class="row-sub">${esc(file.relativePath)} · ${formatBytes(file.sizeBytes)} · ${esc(file.modifiedAt || '')}</div></div><span class="status ${tone(file.kind)}">${esc(file.kind)}</span></div>`).join('') : row('No matching files yet', 'Drop files into chats, projects, img, doc, database, code, audio, video, or other.', 'empty');
+      return `<section class="card pad span-12"><h2>User Workspace</h2><p class="muted small">Switch between chats/projects and search files created by image, document, database, code, media, or other buckets. Root: <code>${esc(workspace.root || 'data/user-workspaces/anthony')}</code></p><form class="agent-compose" id="workspace-search-form"><div class="agent-compose-row"><select class="agent-select" id="workspace-kind-select"><option value="all" ${kind === 'all' ? 'selected' : ''}>All files</option>${folders.map((folder) => `<option value="${esc(folder.kind)}" ${folder.kind === kind ? 'selected' : ''}>${esc(folder.label)}</option>`).join('')}</select><input class="agent-select" id="workspace-search-input" value="${esc(query)}" placeholder="Search filename, folder, type, or project keyword..."></div><div class="hero-actions"><button class="button primary" type="submit">Search workspace</button><button class="button" type="button" data-workspace-kind="all">Show all</button><span class="status blue">${Number(workspace.totalFiles || 0)} indexed</span>${state.workspaceLoading ? '<span class="status amber">loading</span>' : ''}</div></form>${state.workspaceError ? `<p class="status amber">${esc(state.workspaceError)}</p>` : ''}</section><section class="card pad span-12"><h2>Folders</h2><div class="agent-grid">${folderCards}</div></section><section class="card pad span-12"><h2>Files</h2><p class="muted small">Search files are read-only here. Creation/upload wiring comes after the storage layout is approved.</p><div class="list">${fileRows}</div></section>`;
+    }
+
     function renderErrors() {
       if (state.errorsLoading && !state.errors) return `<section class="card pad span-12"><h2>Top failing routes</h2><p class="muted small">Loading error analytics...</p></section>`;
       const data = state.errors || {};
@@ -1100,7 +1159,7 @@
     function renderSettings() {
       return `
         <section class="card pad span-7"><h2>Settings: ${label(state.page)}</h2><p class="muted small">This page stays owner-only. Module registry and access policy can be formalized here before being reused across FD and future dashboards.</p><div class="list">${row('Access gate', 'Server-side gated for super-user access.', 'active')}${row('Module registry', 'Define modules once, mount them in any WOLF dashboard.', 'planned')}${row('Restart/deploy controls', 'Require explicit approval before production side effects.', 'guardrail')}</div></section>
-        <aside class="card pad span-5"><h2>Session</h2><div class="list">${rowHtml('Allowed account', '<code>anthony@furnituredistributors.net</code>', 'owner')}${row('Visibility', 'Private admin shell only after auth.', 'private')}${row('Version', 'WOLF Admin v0.5.27.1948 agent dropdown enter-send', 'version')}</div></aside>`;
+        <aside class="card pad span-5"><h2>Session</h2><div class="list">${rowHtml('Allowed account', '<code>anthony@furnituredistributors.net</code>', 'owner')}${row('Visibility', 'Private admin shell only after auth.', 'private')}${row('Version', 'WOLF Admin v0.5.27.2001 agent dropdown enter-send', 'version')}</div></aside>`;
     }
 
     function taskCard(task) {
