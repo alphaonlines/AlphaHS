@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const http = require('http');
 const https = require('https');
 const os = require('os');
@@ -8,6 +9,7 @@ require('dotenv').config({ path: path.join(__dirname, '.env') });
 require('dotenv').config({ path: '/home/alphahs/WOLF-CENTRAL.env' });
 const express = require('express');
 const socketIo = require('socket.io');
+const { Chess } = require('chess.js');
 const cors = require('cors');
 const session = require('express-session');
 const Database = require('better-sqlite3');
@@ -447,6 +449,59 @@ db.exec(`
 
   CREATE INDEX IF NOT EXISTS idx_module_action_queue_module_created
   ON module_action_queue(module_id, created_at DESC);
+`);
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS game_users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    provider TEXT NOT NULL,
+    provider_subject TEXT NOT NULL,
+    email TEXT NOT NULL,
+    name TEXT,
+    avatar_url TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(provider, provider_subject)
+  );
+
+  CREATE TABLE IF NOT EXISTS chess_games (
+    id TEXT PRIMARY KEY,
+    invite_code TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL DEFAULT 'waiting',
+    white_user_id INTEGER,
+    black_user_id INTEGER,
+    fen TEXT NOT NULL,
+    pgn TEXT NOT NULL DEFAULT '',
+    turn TEXT NOT NULL DEFAULT 'w',
+    winner TEXT,
+    result_reason TEXT,
+    created_by_user_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY(white_user_id) REFERENCES game_users(id),
+    FOREIGN KEY(black_user_id) REFERENCES game_users(id),
+    FOREIGN KEY(created_by_user_id) REFERENCES game_users(id)
+  );
+
+  CREATE TABLE IF NOT EXISTS chess_moves (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    game_id TEXT NOT NULL,
+    move_number INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    color TEXT NOT NULL,
+    san TEXT NOT NULL,
+    from_square TEXT,
+    to_square TEXT,
+    promotion TEXT,
+    fen_after TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY(game_id) REFERENCES chess_games(id),
+    FOREIGN KEY(user_id) REFERENCES game_users(id)
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_chess_games_white_user ON chess_games(white_user_id, updated_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_chess_games_black_user ON chess_games(black_user_id, updated_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_chess_moves_game ON chess_moves(game_id, move_number);
 `);
 
 const insertUserStatement = db.prepare(`
@@ -1553,6 +1608,187 @@ app.post('/api/admin/agents/:agentId/message', requireSuperUser, async (req, res
   }
 });
 
+
+app.get(['/games', '/games/', '/games/chess', '/games/chess/:gameId'], (_req, res) => {
+  res.sendFile(path.join(__dirname, 'games.html'));
+});
+
+app.get('/api/games/session', (req, res) => {
+  res.json({
+    ok: true,
+    googleConfigured: Boolean(GOOGLE_CLIENT_ID),
+    googleClientId: GOOGLE_CLIENT_ID,
+    user: req.session.gameUser || null
+  });
+});
+
+app.post('/api/games/auth/google', async (req, res) => {
+  if (!GOOGLE_CLIENT_ID || !googleClient) {
+    return res.status(503).json({ ok: false, error: 'Google sign-in is not configured yet.' });
+  }
+  const credential = String(req.body?.credential || '').trim();
+  if (!credential) return res.status(400).json({ ok: false, error: 'Missing Google credential.' });
+
+  try {
+    const ticket = await googleClient.verifyIdToken({ idToken: credential, audience: GOOGLE_CLIENT_ID });
+    const payload = ticket.getPayload();
+    if (!payload?.sub || !payload?.email || payload.email_verified !== true) {
+      return res.status(403).json({ ok: false, error: 'Verified Google email is required.' });
+    }
+    const user = upsertGameUserFromGoogle(payload);
+    req.session.gameUser = serializeGameUser(user);
+    res.json({ ok: true, user: req.session.gameUser });
+  } catch (error) {
+    console.error('Game Google sign-in failed:', error);
+    res.status(401).json({ ok: false, error: 'Google sign-in failed. Please try again.' });
+  }
+});
+
+app.post('/api/games/logout', (req, res) => {
+  delete req.session.gameUser;
+  res.json({ ok: true });
+});
+
+app.get('/api/games/chess', requireGameUser, (req, res) => {
+  const userId = req.session.gameUser.id;
+  const rows = db.prepare(`
+    SELECT * FROM chess_games
+    WHERE white_user_id = ? OR black_user_id = ? OR created_by_user_id = ?
+    ORDER BY updated_at DESC
+    LIMIT 50
+  `).all(userId, userId, userId);
+  res.json({ ok: true, games: rows.map((game) => serializeChessGame(game, userId)) });
+});
+
+app.post('/api/games/chess', requireGameUser, (req, res) => {
+  const user = req.session.gameUser;
+  const now = nowIso();
+  const chess = new Chess();
+  const game = {
+    id: crypto.randomUUID(),
+    invite_code: createInviteCode(),
+    status: 'waiting',
+    white_user_id: user.id,
+    black_user_id: null,
+    fen: chess.fen(),
+    pgn: '',
+    turn: 'w',
+    winner: null,
+    result_reason: null,
+    created_by_user_id: user.id,
+    created_at: now,
+    updated_at: now
+  };
+  db.prepare(`
+    INSERT INTO chess_games (id, invite_code, status, white_user_id, black_user_id, fen, pgn, turn, winner, result_reason, created_by_user_id, created_at, updated_at)
+    VALUES (@id, @invite_code, @status, @white_user_id, @black_user_id, @fen, @pgn, @turn, @winner, @result_reason, @created_by_user_id, @created_at, @updated_at)
+  `).run(game);
+  res.json({ ok: true, game: serializeChessGame(game, user.id) });
+});
+
+app.post('/api/games/chess/:gameId/join', requireGameUser, (req, res) => {
+  const user = req.session.gameUser;
+  const game = getChessGameByIdOrCode(req.params.gameId);
+  if (!game) return res.status(404).json({ ok: false, error: 'Chess game not found.' });
+  if (game.white_user_id === user.id || game.black_user_id === user.id) {
+    return res.json({ ok: true, game: serializeChessGame(game, user.id) });
+  }
+  if (game.black_user_id) return res.status(409).json({ ok: false, error: 'This chess game already has two players.' });
+  if (game.status !== 'waiting') return res.status(409).json({ ok: false, error: 'This chess game is not accepting players.' });
+  const updatedAt = nowIso();
+  db.prepare(`UPDATE chess_games SET black_user_id = ?, status = 'active', updated_at = ? WHERE id = ?`).run(user.id, updatedAt, game.id);
+  const updated = getChessGameByIdOrCode(game.id);
+  res.json({ ok: true, game: serializeChessGame(updated, user.id) });
+});
+
+app.get('/api/games/chess/:gameId', requireGameUser, (req, res) => {
+  const game = getChessGameByIdOrCode(req.params.gameId);
+  if (!game) return res.status(404).json({ ok: false, error: 'Chess game not found.' });
+  if (!isChessPlayer(game, req.session.gameUser.id)) return res.status(403).json({ ok: false, error: 'You are not a player in this game.' });
+  res.json({ ok: true, game: serializeChessGame(game, req.session.gameUser.id), moves: listChessMoves(game.id) });
+});
+
+app.post('/api/games/chess/:gameId/move', requireGameUser, (req, res) => {
+  const user = req.session.gameUser;
+  const game = getChessGameByIdOrCode(req.params.gameId);
+  if (!game) return res.status(404).json({ ok: false, error: 'Chess game not found.' });
+  if (!isChessPlayer(game, user.id)) return res.status(403).json({ ok: false, error: 'You are not a player in this game.' });
+  if (game.status !== 'active') return res.status(409).json({ ok: false, error: 'This game is not active.' });
+  const color = game.white_user_id === user.id ? 'w' : 'b';
+  if (game.turn !== color) return res.status(409).json({ ok: false, error: 'It is not your turn.' });
+
+  const from = String(req.body?.from || '').trim().toLowerCase();
+  const to = String(req.body?.to || '').trim().toLowerCase();
+  const promotion = String(req.body?.promotion || 'q').trim().toLowerCase().slice(0, 1) || 'q';
+  if (!/^[a-h][1-8]$/.test(from) || !/^[a-h][1-8]$/.test(to)) {
+    return res.status(400).json({ ok: false, error: 'Move must include valid from/to squares.' });
+  }
+
+  try {
+    const chess = new Chess(game.fen);
+    const move = chess.move({ from, to, promotion });
+    if (!move) return res.status(422).json({ ok: false, error: 'Illegal chess move.' });
+
+    const finished = typeof chess.isGameOver === 'function' ? chess.isGameOver() : chess.game_over();
+    const checkmate = typeof chess.isCheckmate === 'function' ? chess.isCheckmate() : chess.in_checkmate();
+    const draw = typeof chess.isDraw === 'function' ? chess.isDraw() : chess.in_draw();
+    const status = finished ? 'finished' : 'active';
+    const winner = checkmate ? color : null;
+    const resultReason = checkmate ? 'checkmate' : draw ? 'draw' : finished ? 'game-over' : null;
+    const now = nowIso();
+    const moveNumber = db.prepare('SELECT COUNT(*) AS count FROM chess_moves WHERE game_id = ?').get(game.id).count + 1;
+
+    db.prepare(`
+      UPDATE chess_games
+      SET status = @status, fen = @fen, pgn = @pgn, turn = @turn, winner = @winner, result_reason = @result_reason, updated_at = @updated_at
+      WHERE id = @id
+    `).run({
+      id: game.id,
+      status,
+      fen: chess.fen(),
+      pgn: chess.pgn(),
+      turn: chess.turn(),
+      winner,
+      result_reason: resultReason,
+      updated_at: now
+    });
+    db.prepare(`
+      INSERT INTO chess_moves (game_id, move_number, user_id, color, san, from_square, to_square, promotion, fen_after, created_at)
+      VALUES (@game_id, @move_number, @user_id, @color, @san, @from_square, @to_square, @promotion, @fen_after, @created_at)
+    `).run({
+      game_id: game.id,
+      move_number: moveNumber,
+      user_id: user.id,
+      color,
+      san: move.san,
+      from_square: move.from,
+      to_square: move.to,
+      promotion: move.promotion || null,
+      fen_after: chess.fen(),
+      created_at: now
+    });
+
+    const updated = getChessGameByIdOrCode(game.id);
+    res.json({ ok: true, game: serializeChessGame(updated, user.id), move: { san: move.san, from: move.from, to: move.to } });
+  } catch (error) {
+    console.error('Chess move failed:', error);
+    res.status(422).json({ ok: false, error: 'Illegal chess move.' });
+  }
+});
+
+app.post('/api/games/chess/:gameId/resign', requireGameUser, (req, res) => {
+  const user = req.session.gameUser;
+  const game = getChessGameByIdOrCode(req.params.gameId);
+  if (!game) return res.status(404).json({ ok: false, error: 'Chess game not found.' });
+  if (!isChessPlayer(game, user.id)) return res.status(403).json({ ok: false, error: 'You are not a player in this game.' });
+  if (game.status === 'finished') return res.status(409).json({ ok: false, error: 'This game is already finished.' });
+  const color = game.white_user_id === user.id ? 'w' : 'b';
+  const winner = color === 'w' ? 'b' : 'w';
+  db.prepare(`UPDATE chess_games SET status = 'finished', winner = ?, result_reason = 'resignation', updated_at = ? WHERE id = ?`).run(winner, nowIso(), game.id);
+  const updated = getChessGameByIdOrCode(game.id);
+  res.json({ ok: true, game: serializeChessGame(updated, user.id) });
+});
+
 app.get('/api/admin/projects', requireSuperUser, async (_req, res) => {
   try {
     const projects = await Promise.all(adminProjects.map(probeProjectHealth));
@@ -1621,6 +1857,95 @@ app.get('/api/stats', requireApprovedUser, async (req, res) => {
     res.status(500).json({ error: 'Failed to fetch system stats' });
   }
 });
+
+
+function requireGameUser(req, res, next) {
+  if (!req.session.gameUser?.id) {
+    return res.status(401).json({ ok: false, error: 'Game sign-in is required.' });
+  }
+  next();
+}
+
+function upsertGameUserFromGoogle(payload) {
+  const now = nowIso();
+  const provider = 'google';
+  const providerSubject = String(payload.sub);
+  const email = normalizeEmail(payload.email);
+  const name = String(payload.name || payload.given_name || email);
+  const avatarUrl = String(payload.picture || '');
+  db.prepare(`
+    INSERT INTO game_users (provider, provider_subject, email, name, avatar_url, created_at, updated_at)
+    VALUES (@provider, @provider_subject, @email, @name, @avatar_url, @created_at, @updated_at)
+    ON CONFLICT(provider, provider_subject) DO UPDATE SET
+      email = excluded.email,
+      name = excluded.name,
+      avatar_url = excluded.avatar_url,
+      updated_at = excluded.updated_at
+  `).run({ provider, provider_subject: providerSubject, email, name, avatar_url: avatarUrl || null, created_at: now, updated_at: now });
+  return db.prepare('SELECT * FROM game_users WHERE provider = ? AND provider_subject = ?').get(provider, providerSubject);
+}
+
+function serializeGameUser(user) {
+  if (!user) return null;
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name || user.email,
+    avatarUrl: user.avatar_url || null
+  };
+}
+
+function createInviteCode() {
+  return crypto.randomBytes(4).toString('hex').toUpperCase();
+}
+
+function getChessGameByIdOrCode(value) {
+  const key = String(value || '').trim();
+  return db.prepare(`
+    SELECT game.*,
+      white.email AS white_email, white.name AS white_name,
+      black.email AS black_email, black.name AS black_name
+    FROM chess_games game
+    LEFT JOIN game_users white ON white.id = game.white_user_id
+    LEFT JOIN game_users black ON black.id = game.black_user_id
+    WHERE game.id = ? OR game.invite_code = ?
+  `).get(key, key.toUpperCase());
+}
+
+function isChessPlayer(game, userId) {
+  return Number(game?.white_user_id) === Number(userId) || Number(game?.black_user_id) === Number(userId);
+}
+
+function serializeChessGame(game, viewerUserId) {
+  if (!game) return null;
+  const viewerColor = Number(game.white_user_id) === Number(viewerUserId) ? 'w' : Number(game.black_user_id) === Number(viewerUserId) ? 'b' : null;
+  return {
+    id: game.id,
+    inviteCode: game.invite_code,
+    status: game.status,
+    fen: game.fen,
+    pgn: game.pgn || '',
+    turn: game.turn,
+    winner: game.winner || null,
+    resultReason: game.result_reason || null,
+    viewerColor,
+    players: {
+      white: game.white_user_id ? { id: game.white_user_id, email: game.white_email || null, name: game.white_name || game.white_email || 'White' } : null,
+      black: game.black_user_id ? { id: game.black_user_id, email: game.black_email || null, name: game.black_name || game.black_email || 'Black' } : null
+    },
+    createdAt: game.created_at,
+    updatedAt: game.updated_at
+  };
+}
+
+function listChessMoves(gameId) {
+  return db.prepare(`
+    SELECT move_number AS moveNumber, color, san, from_square AS fromSquare, to_square AS toSquare, promotion, fen_after AS fenAfter, created_at AS createdAt
+    FROM chess_moves
+    WHERE game_id = ?
+    ORDER BY move_number ASC
+  `).all(gameId);
+}
 
 function healthPayload() {
   return {

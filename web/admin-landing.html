@@ -373,7 +373,7 @@
       </div>
       <div class="sidebar-footer">
         <button class="module-link" id="sign-out-button" type="button"><span class="nav-icon">⇥</span><span>Sign out</span></button>
-        <div class="footer-note"><span>v0.5.27.2040 agent dropdown enter-send</span></div>
+        <div class="footer-note"><span>v0.5.27.2051 agent dropdown enter-send</span></div>
       </div>
     </aside>
     <main class="main">
@@ -412,7 +412,7 @@
           </aside>
         </div>
         <div class="grid" id="module-canvas"></div>
-        <p class="footer-note">Private surface. Server-side gated before this page is served. WOLF Admin v0.5.27.2040 agent dropdown enter-send.</p>
+        <p class="footer-note">Private surface. Server-side gated before this page is served. WOLF Admin v0.5.27.2051 agent dropdown enter-send.</p>
       </section>
     </main>
   </div>
@@ -1168,7 +1168,7 @@
     function renderSettings() {
       return `
         <section class="card pad span-7"><h2>Settings: ${label(state.page)}</h2><p class="muted small">This page stays owner-only. Module registry and access policy can be formalized here before being reused across FD and future dashboards.</p><div class="list">${row('Access gate', 'Server-side gated for super-user access.', 'active')}${row('Module registry', 'Define modules once, mount them in any WOLF dashboard.', 'planned')}${row('Restart/deploy controls', 'Require explicit approval before production side effects.', 'guardrail')}</div></section>
-        <aside class="card pad span-5"><h2>Session</h2><div class="list">${rowHtml('Allowed account', '<code>anthony@furnituredistributors.net</code>', 'owner')}${row('Visibility', 'Private admin shell only after auth.', 'private')}${row('Version', 'WOLF Admin v0.5.27.2040 agent dropdown enter-send', 'version')}</div></aside>`;
+        <aside class="card pad span-5"><h2>Session</h2><div class="list">${rowHtml('Allowed account', '<code>anthony@furnituredistributors.net</code>', 'owner')}${row('Visibility', 'Private admin shell only after auth.', 'private')}${row('Version', 'WOLF Admin v0.5.27.2051 agent dropdown enter-send', 'version')}</div></aside>`;
     }
 
     function taskCard(task) {

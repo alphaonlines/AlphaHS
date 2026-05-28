@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WOLF Games</title>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <link rel="stylesheet" href="/public/games/games.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="hero">
+      <p class="eyebrow">WOLF Entertainment Lab</p>
+      <h1>WOLF Games</h1>
+      <p class="lead">Two-player chess is online first. Login, create a board, send the invite code, and let the server police the rules.</p>
+      <div id="auth-panel" class="auth-panel">
+        <div id="login-slot"></div>
+        <button id="logout-button" class="button ghost" type="button" hidden>Log out</button>
+        <span id="session-label" class="status">Checking session...</span>
+      </div>
+    </header>
+
+    <section class="card" data-game="chess">
+      <div class="card-head">
+        <div>
+          <p class="eyebrow">First game</p>
+          <h2>Two-player chess</h2>
+          <p class="muted">Create a game or join by invite code. Moves are validated server-side with chess.js.</p>
+        </div>
+        <span id="game-status" class="pill">not signed in</span>
+      </div>
+      <div class="actions">
+        <button id="create-game" class="button primary" type="button">Create chess game</button>
+        <form id="join-form" class="join-form">
+          <input id="join-code" placeholder="Invite code or game ID" autocomplete="off">
+          <button class="button" type="submit">Join by code</button>
+        </form>
+      </div>
+      <div id="games-list" class="games-list"></div>
+    </section>
+
+    <section id="board-card" class="card board-card" hidden>
+      <div class="card-head">
+        <div>
+          <p class="eyebrow">Current board</p>
+          <h2 id="board-title">Chess</h2>
+          <p id="board-subtitle" class="muted">Waiting for a game.</p>
+        </div>
+        <button id="copy-invite" class="button ghost" type="button">Copy invite</button>
+      </div>
+      <div class="play-layout">
+        <div id="chess-board" class="chess-board" aria-label="Chess board"></div>
+        <aside class="side-panel">
+          <div id="turn-panel" class="turn-panel">Turn: --</div>
+          <button id="resign-game" class="button danger" type="button">Resign</button>
+          <h3>Moves</h3>
+          <ol id="move-list" class="move-list"></ol>
+          <p id="message" class="message"></p>
+        </aside>
+      </div>
+    </section>
+  </main>
+  <script src="/public/games/chess.js"></script>
+</body>
+</html>
