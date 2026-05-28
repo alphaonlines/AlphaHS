@@ -23,7 +23,7 @@ test('admin landing inline script parses as JavaScript', () => {
 
 test('admin version is aligned across static surfaces', () => {
   const version = JSON.parse(read('package.json')).version;
-  assert.equal(version, '0.5.27.2034');
+  assert.equal(version, '0.5.27.2040');
   for (const file of ['index.html', 'admin-landing.html', 'hermes-admin.html']) {
     const text = read(file);
     assert.match(text, new RegExp(`v${version.replace(/\./g, '\\.')}|WOLF Admin v${version.replace(/\./g, '\\.')}`), `${file} should display current version`);
@@ -125,6 +125,7 @@ test('command agents tab renders selected-agent workspace search controls', () =
   assert.match(html, /workspace-search-form/);
   assert.match(html, /data-workspace-kind/);
   assert.match(html, /Files and saved work scoped to the selected agent/);
+  assert.ok(html.indexOf('renderAgentWorkspace(selected)') < html.indexOf("${esc(selected?.name || 'Agent')} system"), 'workspace should render above selected agent system card');
   assert.match(html, /data\/user-workspaces\/anthony\/agents/);
   assert.doesNotMatch(html, /function renderWorkspace\(/);
 });

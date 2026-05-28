@@ -373,7 +373,7 @@
       </div>
       <div class="sidebar-footer">
         <button class="module-link" id="sign-out-button" type="button"><span class="nav-icon">⇥</span><span>Sign out</span></button>
-        <div class="footer-note"><span>v0.5.27.2034 agent dropdown enter-send</span></div>
+        <div class="footer-note"><span>v0.5.27.2040 agent dropdown enter-send</span></div>
       </div>
     </aside>
     <main class="main">
@@ -412,7 +412,7 @@
           </aside>
         </div>
         <div class="grid" id="module-canvas"></div>
-        <p class="footer-note">Private surface. Server-side gated before this page is served. WOLF Admin v0.5.27.2034 agent dropdown enter-send.</p>
+        <p class="footer-note">Private surface. Server-side gated before this page is served. WOLF Admin v0.5.27.2040 agent dropdown enter-send.</p>
       </section>
     </main>
   </div>
@@ -832,8 +832,8 @@
       const feedHtml = thread.map((item) => `<div class="agent-bubble ${item.role === 'user' ? 'out' : item.role === 'system' ? 'system' : 'in'}"><strong>${esc(item.name || (item.role === 'user' ? 'Anthony' : selected?.name || 'Agent'))}</strong><span>${esc(item.text || '')}</span></div>`).join('');
       return `
         <section class="card pad span-12"><form class="agent-compose" id="command-agent-compose"><h2>Message ${esc(selected?.name || 'agent')}</h2><p class="muted small">Target: ${esc(selected?.name || 'agent')} on ${esc(routeLabel)}. Commands go through AlphaHS server-side proxy. Press Enter to send; use Shift+Enter for a new line.</p>${state.agentsError ? `<p class="status amber">${esc(state.agentsError)}</p>` : ''}<div class="agent-picker" data-agent-picker><div class="agent-picker-head"><span class="agent-picker-label">Target agent</span><span class="agent-picker-name">${esc(selected?.name || 'Agent')}</span><span class="agent-picker-meta">${esc(selected?.machine || 'Route TBD')} · ${esc(selected?.role || selected?.specialty || 'No role set')} · ${esc(selected?.status || 'unchecked')}</span><span class="agent-picker-hint">Other available agents are shown below. Click a card to switch target.</span></div><div class="agent-grid">${agents.map((agent) => `<button class="agent-card ${agent.id === selected?.id ? 'active' : ''}" type="button" data-command-agent="${esc(agent.id)}"><strong>${esc(agent.name)}</strong><span>${esc(agent.machine || 'Route TBD')}</span><span>${esc(agent.role || agent.specialty || '')}</span><span class="status ${tone(agent.status || 'unchecked')}">${esc(agent.status || 'unchecked')}</span></button>`).join('')}</div></div><div class="agent-feed" aria-live="polite">${feedHtml}</div><textarea class="agent-textarea" id="command-agent-message" ${messageDisabled ? 'disabled' : ''} placeholder="Example: report your uptime, specs, current Hermes profile, and any blockers.">${esc(state.agentMessage || '')}</textarea><div class="hero-actions"><button class="button primary" type="submit" ${messageDisabled ? 'disabled' : ''}>${state.agentSending ? 'Sending...' : 'Send to Hermes agent'}</button><button class="button" type="button" data-agent-clear>Clear</button></div>${!selected?.endpointConfigured ? '<p class="status amber">Route is not configured for this agent yet.</p>' : ''}${selected?.endpointConfigured && !selected?.messageConfigured ? '<p class="status amber">Server-side API token is not configured for this agent yet.</p>' : ''}</form></section>
-        <section class="card pad span-12"><h2>${esc(selected?.name || 'Agent')} system</h2><p class="muted small">Route: ${esc(routeLabel)} ${state.agentHealthLoading === selected?.id ? '· checking...' : ''}</p><div class="list">${row('Machine', selected?.machine || 'Unknown', selected?.endpointConfigured ? 'configured' : 'missing')}${row('Hermes API', health.status || selected?.status || 'unchecked', health.status || 'unchecked')}${row('Profile', selected?.profile || 'unknown', 'profile')}${row('Gateway', detail.gatewayState || 'unknown', detail.gatewayState || 'unknown')}${row('Active agents', detail.activeAgents == null ? '--' : String(detail.activeAgents), 'live')}${row('Updated', detail.updatedAt || health.checkedAt || 'not checked', 'time')}${row('Uptime', humanDuration(detail.uptimeSeconds), 'uptime')}</div>${health.error ? `<p class="status amber">${esc(health.error)}</p>` : ''}<div class="hero-actions"><button class="button" type="button" data-agent-refresh="${esc(selected?.id || '')}">Refresh specs</button><span class="status ${selected?.messageConfigured ? 'green' : 'amber'}">${selected?.messageConfigured ? 'message token ready' : 'message token needed'}</span></div></section>
-        ${renderAgentWorkspace(selected)}`;
+        ${renderAgentWorkspace(selected)}
+        <section class="card pad span-12"><h2>${esc(selected?.name || 'Agent')} system</h2><p class="muted small">Route: ${esc(routeLabel)} ${state.agentHealthLoading === selected?.id ? '· checking...' : ''}</p><div class="list">${row('Machine', selected?.machine || 'Unknown', selected?.endpointConfigured ? 'configured' : 'missing')}${row('Hermes API', health.status || selected?.status || 'unchecked', health.status || 'unchecked')}${row('Profile', selected?.profile || 'unknown', 'profile')}${row('Gateway', detail.gatewayState || 'unknown', detail.gatewayState || 'unknown')}${row('Active agents', detail.activeAgents == null ? '--' : String(detail.activeAgents), 'live')}${row('Updated', detail.updatedAt || health.checkedAt || 'not checked', 'time')}${row('Uptime', humanDuration(detail.uptimeSeconds), 'uptime')}</div>${health.error ? `<p class="status amber">${esc(health.error)}</p>` : ''}<div class="hero-actions"><button class="button" type="button" data-agent-refresh="${esc(selected?.id || '')}">Refresh specs</button><span class="status ${selected?.messageConfigured ? 'green' : 'amber'}">${selected?.messageConfigured ? 'message token ready' : 'message token needed'}</span></div></section>`;
     }
 
     function bindCommandAgentControls() {
@@ -1168,7 +1168,7 @@
     function renderSettings() {
       return `
         <section class="card pad span-7"><h2>Settings: ${label(state.page)}</h2><p class="muted small">This page stays owner-only. Module registry and access policy can be formalized here before being reused across FD and future dashboards.</p><div class="list">${row('Access gate', 'Server-side gated for super-user access.', 'active')}${row('Module registry', 'Define modules once, mount them in any WOLF dashboard.', 'planned')}${row('Restart/deploy controls', 'Require explicit approval before production side effects.', 'guardrail')}</div></section>
-        <aside class="card pad span-5"><h2>Session</h2><div class="list">${rowHtml('Allowed account', '<code>anthony@furnituredistributors.net</code>', 'owner')}${row('Visibility', 'Private admin shell only after auth.', 'private')}${row('Version', 'WOLF Admin v0.5.27.2034 agent dropdown enter-send', 'version')}</div></aside>`;
+        <aside class="card pad span-5"><h2>Session</h2><div class="list">${rowHtml('Allowed account', '<code>anthony@furnituredistributors.net</code>', 'owner')}${row('Visibility', 'Private admin shell only after auth.', 'private')}${row('Version', 'WOLF Admin v0.5.27.2040 agent dropdown enter-send', 'version')}</div></aside>`;
     }
 
     function taskCard(task) {
