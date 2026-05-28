@@ -23,7 +23,7 @@ test('admin landing inline script parses as JavaScript', () => {
 
 test('admin version is aligned across static surfaces', () => {
   const version = JSON.parse(read('package.json')).version;
-  assert.equal(version, '0.5.27.2051');
+  assert.equal(version, '0.5.28.1531');
   for (const file of ['index.html', 'admin-landing.html', 'hermes-admin.html']) {
     const text = read(file);
     assert.match(text, new RegExp(`v${version.replace(/\./g, '\\.')}|WOLF Admin v${version.replace(/\./g, '\\.')}`), `${file} should display current version`);
@@ -106,8 +106,13 @@ test('server exposes protected WOLF agent router endpoints', () => {
     assert.match(server, new RegExp(name));
   }
   assert.match(server, /app\.get\('\/api\/admin\/agents', requireSuperUser/);
+  assert.match(server, /app\.get\('\/api\/admin\/agents\/usage', requireSuperUser/);
   assert.match(server, /app\.get\('\/api\/admin\/agents\/:agentId\/health', requireSuperUser/);
   assert.match(server, /app\.post\('\/api\/admin\/agents\/:agentId\/message', requireSuperUser/);
+  assert.match(server, /CREATE TABLE IF NOT EXISTS agent_token_usage/);
+  assert.match(server, /function normalizeTokenUsage\(payload\)/);
+  assert.match(server, /function getAgentUsageSummary\(days = 30\)/);
+  assert.match(server, /usage: result\.usage/);
   assert.match(server, /function probeWolfAgentHealth\(agent\)/);
   assert.match(server, /function sendWolfAgentMessage\(agent, message\)/);
   assert.match(server, /WOLF_AGENT_MESSAGE_TIMEOUT_MS/);
@@ -147,6 +152,10 @@ test('command agents tab renders live roster, specs, and message controls', () =
   assert.match(html, /state\.agentMessage = '';\s+if \(input\) input\.value = '';\s+sendAgentMessage\(state\.selectedAgentId, message\);/);
   assert.match(html, /Send to Hermes agent/);
   assert.match(html, /message token needed/);
+  assert.match(html, /api\/admin\/agents\/usage\?days=30/);
+  assert.match(html, /Tokens \/ 30d/);
+  assert.match(html, /No token ledger yet/);
+  assert.match(html, /compactNumber\(state\.agentReply\.usage\.totalTokens\)/);
   assert.match(html, /Sending to \$\{targetName\}/);
   assert.match(html, /Type a message before sending\./);
   assert.match(html, /agentThread/);

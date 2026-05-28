@@ -418,6 +418,37 @@ db.exec(`
   ON client_performance(bucket_minute);
 `);
 
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS agent_token_usage (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agent_id TEXT NOT NULL,
+    agent_name TEXT NOT NULL,
+    machine TEXT,
+    model TEXT NOT NULL,
+    provider TEXT,
+    prompt_tokens INTEGER NOT NULL DEFAULT 0,
+    completion_tokens INTEGER NOT NULL DEFAULT 0,
+    total_tokens INTEGER NOT NULL DEFAULT 0,
+    usage_source TEXT NOT NULL DEFAULT 'exact',
+    request_chars INTEGER NOT NULL DEFAULT 0,
+    reply_chars INTEGER NOT NULL DEFAULT 0,
+    duration_ms INTEGER,
+    ok INTEGER NOT NULL DEFAULT 1,
+    error TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_agent_token_usage_agent_created
+  ON agent_token_usage(agent_id, created_at DESC);
+
+  CREATE INDEX IF NOT EXISTS idx_agent_token_usage_model_created
+  ON agent_token_usage(model, created_at DESC);
+
+  CREATE INDEX IF NOT EXISTS idx_agent_token_usage_created
+  ON agent_token_usage(created_at DESC);
+`);
+
 db.exec(`
   CREATE TABLE IF NOT EXISTS module_settings (
     tenant_id TEXT NOT NULL DEFAULT 'owner',
@@ -502,6 +533,42 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_chess_games_white_user ON chess_games(white_user_id, updated_at DESC);
   CREATE INDEX IF NOT EXISTS idx_chess_games_black_user ON chess_games(black_user_id, updated_at DESC);
   CREATE INDEX IF NOT EXISTS idx_chess_moves_game ON chess_moves(game_id, move_number);
+`);
+
+const insertAgentTokenUsageStatement = db.prepare(`
+  INSERT INTO agent_token_usage (
+    agent_id,
+    agent_name,
+    machine,
+    model,
+    provider,
+    prompt_tokens,
+    completion_tokens,
+    total_tokens,
+    usage_source,
+    request_chars,
+    reply_chars,
+    duration_ms,
+    ok,
+    error,
+    created_at
+  ) VALUES (
+    @agent_id,
+    @agent_name,
+    @machine,
+    @model,
+    @provider,
+    @prompt_tokens,
+    @completion_tokens,
+    @total_tokens,
+    @usage_source,
+    @request_chars,
+    @reply_chars,
+    @duration_ms,
+    @ok,
+    @error,
+    @created_at
+  )
 `);
 
 const insertUserStatement = db.prepare(`
@@ -1572,6 +1639,15 @@ app.get('/api/admin/agents', requireSuperUser, async (_req, res) => {
   });
 });
 
+app.get('/api/admin/agents/usage', requireSuperUser, async (req, res) => {
+  try {
+    res.json(getAgentUsageSummary(req.query.days));
+  } catch (error) {
+    console.error('Agent usage summary failed:', error?.message || error);
+    res.status(500).json({ ok: false, error: 'Agent usage summary failed.' });
+  }
+});
+
 app.get('/api/admin/agents/:agentId/health', requireSuperUser, async (req, res) => {
   const agent = getWolfAgent(req.params.agentId);
   if (!agent) return res.status(404).json({ ok: false, error: 'Agent not found.' });
@@ -1595,6 +1671,7 @@ app.post('/api/admin/agents/:agentId/message', requireSuperUser, async (req, res
       durationMs: result.durationMs,
       model: result.model,
       reply: result.reply,
+      usage: result.usage,
       receivedAt: nowIso()
     });
   } catch (error) {
@@ -2279,6 +2356,151 @@ function extractHermesReply(payload) {
   return typeof content === 'string' ? content : '';
 }
 
+function normalizeTokenUsage(payload) {
+  const usage = payload?.usage || payload?.response?.usage || payload?.metadata?.usage || null;
+  const promptTokens = Number(
+    usage?.prompt_tokens ??
+    usage?.promptTokens ??
+    usage?.input_tokens ??
+    usage?.inputTokens ??
+    0
+  );
+  const completionTokens = Number(
+    usage?.completion_tokens ??
+    usage?.completionTokens ??
+    usage?.output_tokens ??
+    usage?.outputTokens ??
+    0
+  );
+  const totalTokens = Number(
+    usage?.total_tokens ??
+    usage?.totalTokens ??
+    0
+  );
+
+  const safePrompt = Number.isFinite(promptTokens) && promptTokens > 0 ? Math.round(promptTokens) : 0;
+  const safeCompletion = Number.isFinite(completionTokens) && completionTokens > 0 ? Math.round(completionTokens) : 0;
+  const combined = safePrompt + safeCompletion;
+  const safeTotal = Number.isFinite(totalTokens) && totalTokens > 0 ? Math.round(totalTokens) : combined;
+
+  if (safeTotal > 0 || combined > 0) {
+    return {
+      promptTokens: safePrompt,
+      completionTokens: safeCompletion,
+      totalTokens: safeTotal || combined,
+      source: 'exact'
+    };
+  }
+
+  return {
+    promptTokens: 0,
+    completionTokens: 0,
+    totalTokens: 0,
+    source: 'missing'
+  };
+}
+
+function recordAgentTokenUsage({ agent, model, usage, message, reply, durationMs, ok = true, error = '' }) {
+  try {
+    insertAgentTokenUsageStatement.run({
+      agent_id: agent.id,
+      agent_name: agent.name,
+      machine: agent.machine || '',
+      model: model || 'default',
+      provider: null,
+      prompt_tokens: usage?.promptTokens || 0,
+      completion_tokens: usage?.completionTokens || 0,
+      total_tokens: usage?.totalTokens || 0,
+      usage_source: usage?.source || 'missing',
+      request_chars: String(message || '').length,
+      reply_chars: String(reply || '').length,
+      duration_ms: Number.isFinite(Number(durationMs)) ? Math.round(Number(durationMs)) : null,
+      ok: ok ? 1 : 0,
+      error: error ? String(error).slice(0, 600) : null,
+      created_at: nowIso()
+    });
+  } catch (recordError) {
+    console.warn('Agent token usage record failed:', recordError?.message || recordError);
+  }
+}
+
+function normalizeUsageRow(row) {
+  return {
+    ...row,
+    messages: Number(row?.messages || 0),
+    promptTokens: Number(row?.promptTokens || 0),
+    completionTokens: Number(row?.completionTokens || 0),
+    totalTokens: Number(row?.totalTokens || 0),
+    estimatedTokens: Number(row?.estimatedTokens || 0)
+  };
+}
+
+function getAgentUsageSummary(days = 30) {
+  const safeDays = Math.min(Math.max(Number(days) || 30, 1), 3650);
+  const since = new Date(Date.now() - safeDays * 24 * 60 * 60 * 1000).toISOString();
+  const agents = db.prepare(`
+    SELECT
+      agent_id AS agentId,
+      agent_name AS agentName,
+      machine,
+      COUNT(*) AS messages,
+      SUM(prompt_tokens) AS promptTokens,
+      SUM(completion_tokens) AS completionTokens,
+      SUM(total_tokens) AS totalTokens,
+      SUM(CASE WHEN usage_source = 'estimated' THEN total_tokens ELSE 0 END) AS estimatedTokens,
+      MAX(created_at) AS lastUsedAt
+    FROM agent_token_usage
+    WHERE created_at >= @since
+    GROUP BY agent_id, agent_name, machine
+    ORDER BY totalTokens DESC, agentName ASC
+  `).all({ since }).map(normalizeUsageRow);
+
+  const models = db.prepare(`
+    SELECT
+      agent_id AS agentId,
+      model,
+      COUNT(*) AS messages,
+      SUM(prompt_tokens) AS promptTokens,
+      SUM(completion_tokens) AS completionTokens,
+      SUM(total_tokens) AS totalTokens,
+      SUM(CASE WHEN usage_source = 'estimated' THEN total_tokens ELSE 0 END) AS estimatedTokens,
+      MAX(created_at) AS lastUsedAt
+    FROM agent_token_usage
+    WHERE created_at >= @since
+    GROUP BY agent_id, model
+    ORDER BY totalTokens DESC, model ASC
+  `).all({ since }).map(normalizeUsageRow);
+
+  const modelMap = new Map();
+  for (const row of models) {
+    if (!modelMap.has(row.agentId)) modelMap.set(row.agentId, []);
+    modelMap.get(row.agentId).push(row);
+  }
+
+  const enrichedAgents = agents.map((agentRow) => ({
+    ...agentRow,
+    models: modelMap.get(agentRow.agentId) || []
+  }));
+
+  const allTime = normalizeUsageRow(db.prepare(`
+    SELECT
+      COUNT(*) AS messages,
+      SUM(prompt_tokens) AS promptTokens,
+      SUM(completion_tokens) AS completionTokens,
+      SUM(total_tokens) AS totalTokens,
+      SUM(CASE WHEN usage_source = 'estimated' THEN total_tokens ELSE 0 END) AS estimatedTokens
+    FROM agent_token_usage
+  `).get() || {});
+
+  return {
+    ok: true,
+    days: safeDays,
+    allTime,
+    agents: enrichedAgents,
+    updatedAt: nowIso()
+  };
+}
+
 async function sendWolfAgentMessage(agent, message) {
   if (!agent.baseUrl) {
     const error = new Error('No Hermes API route is configured for this agent yet.');
@@ -2308,10 +2530,15 @@ async function sendWolfAgentMessage(agent, message) {
       ]
     })
   }, WOLF_AGENT_MESSAGE_TIMEOUT_MS);
+  const reply = extractHermesReply(payload) || 'Target Hermes API returned no text reply.';
+  const durationMs = Date.now() - started;
+  const usage = normalizeTokenUsage(payload);
+  recordAgentTokenUsage({ agent, model, usage, message, reply, durationMs, ok: true });
   return {
     payload,
-    reply: extractHermesReply(payload) || 'Target Hermes API returned no text reply.',
-    durationMs: Date.now() - started,
+    reply,
+    usage,
+    durationMs,
     model
   };
 }
