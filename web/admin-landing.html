@@ -373,7 +373,7 @@
       </div>
       <div class="sidebar-footer">
         <button class="module-link" id="sign-out-button" type="button"><span class="nav-icon">⇥</span><span>Sign out</span></button>
-        <div class="footer-note"><span>v0.5.27.2001 agent dropdown enter-send</span></div>
+        <div class="footer-note"><span>v0.5.27.2034 agent dropdown enter-send</span></div>
       </div>
     </aside>
     <main class="main">
@@ -412,7 +412,7 @@
           </aside>
         </div>
         <div class="grid" id="module-canvas"></div>
-        <p class="footer-note">Private surface. Server-side gated before this page is served. WOLF Admin v0.5.27.2001 agent dropdown enter-send.</p>
+        <p class="footer-note">Private surface. Server-side gated before this page is served. WOLF Admin v0.5.27.2034 agent dropdown enter-send.</p>
       </section>
     </main>
   </div>
@@ -441,7 +441,7 @@
         copy: 'Marketing, content, and promotion modules across brands.'
       },
       command: {
-        kicker: 'Owner Ops', title: 'Command', pages: ['overview', 'agents', 'workspace', 'tasks', 'approvals', 'systems'],
+        kicker: 'Owner Ops', title: 'Command', pages: ['overview', 'agents', 'tasks', 'approvals', 'systems'],
         copy: 'Owner-only control surface for agents, work queues, approvals, files, and system posture.'
       },
       hermes: {
@@ -644,15 +644,19 @@
       state.page = normalizePages(modules[moduleName].pages)[0]?.id || 'overview';
       document.body.classList.remove('sidebar-open');
       if (moduleName === 'omi') loadOmiOverview();
-      if (moduleName === 'command' && state.page === 'agents' && !state.agents.length) loadAgents();
-      if (moduleName === 'command' && state.page === 'workspace' && !state.workspace) loadWorkspace();
+      if (moduleName === 'command' && state.page === 'agents') {
+        if (!state.agents.length) loadAgents();
+        loadWorkspace();
+      }
       render();
     }
 
     function setPage(pageName) {
       state.page = pageName;
-      if (state.module === 'command' && pageName === 'agents' && !state.agents.length) loadAgents();
-      if (state.module === 'command' && pageName === 'workspace' && !state.workspace) loadWorkspace();
+      if (state.module === 'command' && pageName === 'agents') {
+        if (!state.agents.length) loadAgents();
+        loadWorkspace();
+      }
       render();
     }
 
@@ -722,7 +726,6 @@
 
     function renderCommand() {
       if (state.page === 'agents') return renderCommandAgents();
-      if (state.page === 'workspace') return renderWorkspace();
       if (state.page === 'tasks') return `<section class="card pad span-12"><h2>Tasks</h2><p class="muted small">Simple Command board preview. Backend wiring comes after visual approval.</p><div class="list">${commandTasks.map(([title, sub, status]) => row(title, sub, status)).join('')}</div></section>`;
       if (state.page === 'approvals') return `<section class="card pad span-7"><h2>Approvals</h2><p class="muted small">Nothing on this page can execute a production action yet.</p><div class="list">${commandApprovals.map(([title, sub, status]) => row(title, sub, status)).join('')}</div></section><aside class="card pad span-5"><h2>Guardrail</h2><div class="list">${row('Production restarts', 'Require explicit Anthony approval.', 'guarded')}${row('Secrets', 'Never exposed to the browser.', 'private')}${row('Agent execution', 'Future phase after Team Hub routing is stable.', 'planned')}</div></aside>`;
       if (state.page === 'systems') return renderInfra();
@@ -829,7 +832,8 @@
       const feedHtml = thread.map((item) => `<div class="agent-bubble ${item.role === 'user' ? 'out' : item.role === 'system' ? 'system' : 'in'}"><strong>${esc(item.name || (item.role === 'user' ? 'Anthony' : selected?.name || 'Agent'))}</strong><span>${esc(item.text || '')}</span></div>`).join('');
       return `
         <section class="card pad span-12"><form class="agent-compose" id="command-agent-compose"><h2>Message ${esc(selected?.name || 'agent')}</h2><p class="muted small">Target: ${esc(selected?.name || 'agent')} on ${esc(routeLabel)}. Commands go through AlphaHS server-side proxy. Press Enter to send; use Shift+Enter for a new line.</p>${state.agentsError ? `<p class="status amber">${esc(state.agentsError)}</p>` : ''}<div class="agent-picker" data-agent-picker><div class="agent-picker-head"><span class="agent-picker-label">Target agent</span><span class="agent-picker-name">${esc(selected?.name || 'Agent')}</span><span class="agent-picker-meta">${esc(selected?.machine || 'Route TBD')} · ${esc(selected?.role || selected?.specialty || 'No role set')} · ${esc(selected?.status || 'unchecked')}</span><span class="agent-picker-hint">Other available agents are shown below. Click a card to switch target.</span></div><div class="agent-grid">${agents.map((agent) => `<button class="agent-card ${agent.id === selected?.id ? 'active' : ''}" type="button" data-command-agent="${esc(agent.id)}"><strong>${esc(agent.name)}</strong><span>${esc(agent.machine || 'Route TBD')}</span><span>${esc(agent.role || agent.specialty || '')}</span><span class="status ${tone(agent.status || 'unchecked')}">${esc(agent.status || 'unchecked')}</span></button>`).join('')}</div></div><div class="agent-feed" aria-live="polite">${feedHtml}</div><textarea class="agent-textarea" id="command-agent-message" ${messageDisabled ? 'disabled' : ''} placeholder="Example: report your uptime, specs, current Hermes profile, and any blockers.">${esc(state.agentMessage || '')}</textarea><div class="hero-actions"><button class="button primary" type="submit" ${messageDisabled ? 'disabled' : ''}>${state.agentSending ? 'Sending...' : 'Send to Hermes agent'}</button><button class="button" type="button" data-agent-clear>Clear</button></div>${!selected?.endpointConfigured ? '<p class="status amber">Route is not configured for this agent yet.</p>' : ''}${selected?.endpointConfigured && !selected?.messageConfigured ? '<p class="status amber">Server-side API token is not configured for this agent yet.</p>' : ''}</form></section>
-        <section class="card pad span-12"><h2>${esc(selected?.name || 'Agent')} system</h2><p class="muted small">Route: ${esc(routeLabel)} ${state.agentHealthLoading === selected?.id ? '· checking...' : ''}</p><div class="list">${row('Machine', selected?.machine || 'Unknown', selected?.endpointConfigured ? 'configured' : 'missing')}${row('Hermes API', health.status || selected?.status || 'unchecked', health.status || 'unchecked')}${row('Profile', selected?.profile || 'unknown', 'profile')}${row('Gateway', detail.gatewayState || 'unknown', detail.gatewayState || 'unknown')}${row('Active agents', detail.activeAgents == null ? '--' : String(detail.activeAgents), 'live')}${row('Updated', detail.updatedAt || health.checkedAt || 'not checked', 'time')}${row('Uptime', humanDuration(detail.uptimeSeconds), 'uptime')}</div>${health.error ? `<p class="status amber">${esc(health.error)}</p>` : ''}<div class="hero-actions"><button class="button" type="button" data-agent-refresh="${esc(selected?.id || '')}">Refresh specs</button><span class="status ${selected?.messageConfigured ? 'green' : 'amber'}">${selected?.messageConfigured ? 'message token ready' : 'message token needed'}</span></div></section>`;
+        <section class="card pad span-12"><h2>${esc(selected?.name || 'Agent')} system</h2><p class="muted small">Route: ${esc(routeLabel)} ${state.agentHealthLoading === selected?.id ? '· checking...' : ''}</p><div class="list">${row('Machine', selected?.machine || 'Unknown', selected?.endpointConfigured ? 'configured' : 'missing')}${row('Hermes API', health.status || selected?.status || 'unchecked', health.status || 'unchecked')}${row('Profile', selected?.profile || 'unknown', 'profile')}${row('Gateway', detail.gatewayState || 'unknown', detail.gatewayState || 'unknown')}${row('Active agents', detail.activeAgents == null ? '--' : String(detail.activeAgents), 'live')}${row('Updated', detail.updatedAt || health.checkedAt || 'not checked', 'time')}${row('Uptime', humanDuration(detail.uptimeSeconds), 'uptime')}</div>${health.error ? `<p class="status amber">${esc(health.error)}</p>` : ''}<div class="hero-actions"><button class="button" type="button" data-agent-refresh="${esc(selected?.id || '')}">Refresh specs</button><span class="status ${selected?.messageConfigured ? 'green' : 'amber'}">${selected?.messageConfigured ? 'message token ready' : 'message token needed'}</span></div></section>
+        ${renderAgentWorkspace(selected)}`;
     }
 
     function bindCommandAgentControls() {
@@ -840,8 +844,12 @@
         persistSelectedAgent(state.selectedAgentId);
         state.agentReply = null;
         state.agentThread = loadPersistedAgentThread(state.selectedAgentId);
+        state.workspace = null;
+        state.workspaceQuery = '';
+        state.workspaceKind = 'all';
         render();
         loadAgentHealth(state.selectedAgentId);
+        loadWorkspace();
       }));
       document.querySelectorAll('[data-agent-refresh]').forEach((button) => button.addEventListener('click', () => loadAgentHealth(button.dataset.agentRefresh)));
       const clear = document.querySelector('[data-agent-clear]');
@@ -941,6 +949,7 @@
       state.workspaceError = '';
       try {
         const params = new URLSearchParams();
+        params.set('agentId', state.selectedAgentId || 'mason');
         if (state.workspaceQuery) params.set('q', state.workspaceQuery);
         if (state.workspaceKind && state.workspaceKind !== 'all') params.set('kind', state.workspaceKind);
         const response = await fetch(`${apiPrefix}/api/admin/workspace?${params.toString()}`, { credentials: 'same-origin' });
@@ -956,7 +965,7 @@
     }
 
     function bindWorkspaceControls() {
-      if (state.module !== 'command' || state.page !== 'workspace') return;
+      if (state.module !== 'command' || state.page !== 'agents') return;
       document.querySelectorAll('[data-workspace-kind]').forEach((button) => button.addEventListener('click', () => {
         state.workspaceKind = button.dataset.workspaceKind || 'all';
         loadWorkspace();
@@ -980,7 +989,7 @@
       return `${bytes} B`;
     }
 
-    function renderWorkspace() {
+    function renderAgentWorkspace(selected) {
       const workspace = state.workspace || {};
       const folders = Array.isArray(workspace.folders) ? workspace.folders : [];
       const files = Array.isArray(workspace.files) ? workspace.files : [];
@@ -988,7 +997,7 @@
       const query = state.workspaceQuery || workspace.query || '';
       const folderCards = folders.length ? folders.map((folder) => `<button class="agent-card ${folder.kind === kind || folder.id === kind ? 'active' : ''}" type="button" data-workspace-kind="${esc(folder.kind)}"><strong>${esc(folder.label)}</strong><span>${esc(folder.description || '')}</span><span>${esc(folder.relativePath || folder.id)} · ${Number(folder.count || 0)} files</span><span class="status ${tone(folder.kind)}">${esc(folder.kind)}</span></button>`).join('') : '<p class="muted small">Workspace folders are being created.</p>';
       const fileRows = files.length ? files.map((file) => `<div class="row"><div><div class="row-title">${esc(file.name)}</div><div class="row-sub">${esc(file.relativePath)} · ${formatBytes(file.sizeBytes)} · ${esc(file.modifiedAt || '')}</div></div><span class="status ${tone(file.kind)}">${esc(file.kind)}</span></div>`).join('') : row('No matching files yet', 'Drop files into chats, projects, img, doc, database, code, audio, video, or other.', 'empty');
-      return `<section class="card pad span-12"><h2>User Workspace</h2><p class="muted small">Switch between chats/projects and search files created by image, document, database, code, media, or other buckets. Root: <code>${esc(workspace.root || 'data/user-workspaces/anthony')}</code></p><form class="agent-compose" id="workspace-search-form"><div class="agent-compose-row"><select class="agent-select" id="workspace-kind-select"><option value="all" ${kind === 'all' ? 'selected' : ''}>All files</option>${folders.map((folder) => `<option value="${esc(folder.kind)}" ${folder.kind === kind ? 'selected' : ''}>${esc(folder.label)}</option>`).join('')}</select><input class="agent-select" id="workspace-search-input" value="${esc(query)}" placeholder="Search filename, folder, type, or project keyword..."></div><div class="hero-actions"><button class="button primary" type="submit">Search workspace</button><button class="button" type="button" data-workspace-kind="all">Show all</button><span class="status blue">${Number(workspace.totalFiles || 0)} indexed</span>${state.workspaceLoading ? '<span class="status amber">loading</span>' : ''}</div></form>${state.workspaceError ? `<p class="status amber">${esc(state.workspaceError)}</p>` : ''}</section><section class="card pad span-12"><h2>Folders</h2><div class="agent-grid">${folderCards}</div></section><section class="card pad span-12"><h2>Files</h2><p class="muted small">Search files are read-only here. Creation/upload wiring comes after the storage layout is approved.</p><div class="list">${fileRows}</div></section>`;
+      return `<section class="card pad span-12"><h2>${esc(selected?.name || workspace.agentName || 'Agent')} workspace</h2><p class="muted small">Files and saved work scoped to the selected agent. Switch agent cards above to see that agent's chats, projects, images, docs, databases, code, and media. Root: <code>${esc(workspace.root || `data/user-workspaces/anthony/agents/${state.selectedAgentId || 'mason'}`)}</code></p><form class="agent-compose" id="workspace-search-form"><div class="agent-compose-row"><select class="agent-select" id="workspace-kind-select"><option value="all" ${kind === 'all' ? 'selected' : ''}>All files</option>${folders.map((folder) => `<option value="${esc(folder.kind)}" ${folder.kind === kind ? 'selected' : ''}>${esc(folder.label)}</option>`).join('')}</select><input class="agent-select" id="workspace-search-input" value="${esc(query)}" placeholder="Search this agent's files by name, folder, type, or project keyword..."></div><div class="hero-actions"><button class="button primary" type="submit">Search ${esc(selected?.name || 'agent')} files</button><button class="button" type="button" data-workspace-kind="all">Show all</button><span class="status blue">${Number(workspace.totalFiles || 0)} indexed</span>${state.workspaceLoading ? '<span class="status amber">loading</span>' : ''}</div></form>${state.workspaceError ? `<p class="status amber">${esc(state.workspaceError)}</p>` : ''}<div class="agent-grid">${folderCards}</div><div class="list">${fileRows}</div></section>`;
     }
 
     function renderErrors() {
@@ -1159,7 +1168,7 @@
     function renderSettings() {
       return `
         <section class="card pad span-7"><h2>Settings: ${label(state.page)}</h2><p class="muted small">This page stays owner-only. Module registry and access policy can be formalized here before being reused across FD and future dashboards.</p><div class="list">${row('Access gate', 'Server-side gated for super-user access.', 'active')}${row('Module registry', 'Define modules once, mount them in any WOLF dashboard.', 'planned')}${row('Restart/deploy controls', 'Require explicit approval before production side effects.', 'guardrail')}</div></section>
-        <aside class="card pad span-5"><h2>Session</h2><div class="list">${rowHtml('Allowed account', '<code>anthony@furnituredistributors.net</code>', 'owner')}${row('Visibility', 'Private admin shell only after auth.', 'private')}${row('Version', 'WOLF Admin v0.5.27.2001 agent dropdown enter-send', 'version')}</div></aside>`;
+        <aside class="card pad span-5"><h2>Session</h2><div class="list">${rowHtml('Allowed account', '<code>anthony@furnituredistributors.net</code>', 'owner')}${row('Visibility', 'Private admin shell only after auth.', 'private')}${row('Version', 'WOLF Admin v0.5.27.2034 agent dropdown enter-send', 'version')}</div></aside>`;
     }
 
     function taskCard(task) {
